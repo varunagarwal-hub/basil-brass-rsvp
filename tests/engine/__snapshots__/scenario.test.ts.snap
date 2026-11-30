@@ -1,0 +1,19 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`other scenarios > valid-over-capacity: VIP first, first-fit, capacity respected 1`] = `
+"G001 | ATTENDING | 0
+G002 | ATTENDING | 0
+G003 | ATTENDING | 1
+G004 | ATTENDING | 0
+G005 | ATTENDING | 0
+G006 | WAITLISTED | 0
+G007 | WAITLISTED | 0
+G008 | WAITLISTED | 0
+G009 | ATTENDING | 1
+G010 | WAITLISTED | 0
+
+TOTAL HEADCOUNT: 8
+
+DIETARY REQUIREMENTS:
+VEGETARIAN: 4"
+`;
