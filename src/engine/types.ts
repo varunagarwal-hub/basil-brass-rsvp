@@ -140,6 +140,8 @@ export interface GuestRun extends Guest {
   last_reply_at: number | null;
   /** Replies processed so far (drives got_reply dedupe keys). */
   reply_count: number;
+  /** Has ever asked to be left alone. Sticky: never chased again, even after re-consent. */
+  opted_out: boolean;
   reminders_sent: number;
   clarify_sent: boolean;
   invited_at: number | null;

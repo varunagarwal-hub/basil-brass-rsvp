@@ -23,6 +23,7 @@ export function startRun(input: ValidInput, startedAt: number): RunState {
       first_reply_at: null,
       last_reply_at: null,
       reply_count: 0,
+      opted_out: false,
       reminders_sent: 0,
       clarify_sent: false,
       invited_at: null,
@@ -52,7 +53,7 @@ function replaceGuest(state: RunState, g: GuestRun): RunState {
 /** Time at which this guest's next reminder becomes due, or null if none ever will. */
 export function nextReminderAt(state: RunState, g: GuestRun): number | null {
   if (state.closed) return null;
-  if (g.state !== "PENDING") return null;
+  if (g.state !== "PENDING" || g.opted_out) return null;
   if (g.invited_at === null || g.last_outbound_at === null) return null;
   if (g.reminders_sent >= MAX_REMINDERS) return null;
   const due = g.last_outbound_at + state.event.reminder_gap_minutes * MINUTE;
@@ -90,6 +91,7 @@ export function planOutreach(state: RunState, now: number): { state: RunState; o
 
 export type ReplyOutcome =
   | "confirmed"
+  | "reconsented"
   | "updated"
   | "declined"
   | "opted_out"
@@ -125,7 +127,13 @@ export function applyReply(state: RunState, guestId: string, c: Classification, 
   const g0 = state.guests.find((g) => g.guest_id === guestId);
   if (!g0) return { state, outbound: [], outcome: "ignored_unknown_guest" };
   if (state.closed || at >= state.closes_at) return { state, outbound: [], outcome: "ignored_after_close" };
-  if (g0.state === "OPTED_OUT") return { state, outbound: [], outcome: "ignored_opted_out" };
+  // An opted-out guest who writes back saying they're coming has re-initiated contact:
+  // they are counted and seated, and may receive replies to their own message
+  // (acknowledgement, seat confirmation, waitlist). They are never chased again.
+  // Anything else from them changes nothing and sends nothing.
+  if (g0.state === "OPTED_OUT" && c.intent !== "ATTENDING") {
+    return { state, outbound: [], outcome: "ignored_opted_out" };
+  }
 
   const g: GuestRun = {
     ...g0,
@@ -136,7 +144,7 @@ export function applyReply(state: RunState, guestId: string, c: Classification, 
 
   switch (c.intent) {
     case "OPT_OUT":
-      return { state: replaceGuest(state, { ...g, state: "OPTED_OUT", confirmed_at: null }), outbound: [], outcome: "opted_out" };
+      return { state: replaceGuest(state, { ...g, state: "OPTED_OUT", opted_out: true, confirmed_at: null }), outbound: [], outcome: "opted_out" };
 
     case "DECLINED":
       if (g0.state === "CONFIRMED_NO") return { state: replaceGuest(state, g), outbound: [], outcome: "ignored_already_declined" };
@@ -154,7 +162,8 @@ export function applyReply(state: RunState, guestId: string, c: Classification, 
         last_outbound_at: at,
       };
       const s = replaceGuest(state, next);
-      return { state: s, outbound: [guestOutbound(s, next, "got_reply", next.reply_count)], outcome: wasYes ? "updated" : "confirmed" };
+      const outcome: ReplyOutcome = wasYes ? "updated" : g0.state === "OPTED_OUT" ? "reconsented" : "confirmed";
+      return { state: s, outbound: [guestOutbound(s, next, "got_reply", next.reply_count)], outcome };
     }
 
     case "UNCLEAR":

@@ -81,13 +81,44 @@ describe("replies", () => {
     expect(sent.filter((o) => o.guest_id === "A")).toEqual([]);
   });
 
-  it("OPT_OUT is terminal and silent", () => {
-    let s = applyReply(fresh(), "A", optOut, min(3)).state;
-    const later = applyReply(s, "A", yes(), min(4));
-    expect(later.outcome).toBe("ignored_opted_out");
-    expect(later.outbound).toEqual([]);
-    s = later.state;
-    expect(runTicks(s, 45).sent.filter((o) => o.guest_id === "A")).toEqual([]);
+  it("OPT_OUT is silent and stops all chasing", () => {
+    const r = applyReply(fresh(), "A", optOut, min(3));
+    expect(r.outbound).toEqual([]);
+    expect(r.state.guests[0]).toMatchObject({ state: "OPTED_OUT", opted_out: true });
+    expect(runTicks(r.state, 45).sent.filter((o) => o.guest_id === "A")).toEqual([]);
+  });
+
+  it("opted-out guest who writes back 'coming' is counted, seated, and timed by the new yes", () => {
+    let s = startRun(makeInput([{ id: "OPT" }, { id: "B" }], { venue_capacity: 1 }), T0);
+    s = applyReply(s, "OPT", optOut, min(2)).state;
+    s = applyReply(s, "B", yes(), min(10)).state;
+    const r = applyReply(s, "OPT", yes(0, { VEGAN: 1 }), min(20));
+    expect(r.outcome).toBe("reconsented");
+    // Replying to their own message is allowed.
+    expect(r.outbound.map((o) => o.kind)).toEqual(["got_reply"]);
+    expect(r.state.guests[0]).toMatchObject({ state: "CONFIRMED_YES", confirmed_at: min(20), opted_out: true });
+    // Seated by the time of the new yes: B (min 10) wins the single seat.
+    expect(buildReport(r.state).lines).toEqual(["OPT | WAITLISTED | 0", "B | ATTENDING | 0"]);
+  });
+
+  it("re-consent allows the closing seat/waitlist email but never a reminder", () => {
+    let s = planOutreach(startRun(makeInput([{ id: "OPT" }]), T0), min(0)).state;
+    s = applyReply(s, "OPT", optOut, min(1)).state;
+    s = applyReply(s, "OPT", yes(), min(2)).state;
+    expect(runTicks(s, 44).sent).toEqual([]);
+    s = applyReply(s, "OPT", no, min(3)).state; // later declines: still never chased
+    s = applyReply(s, "OPT", unclear, min(4)).state;
+    expect(runTicks(s, 44).sent).toEqual([]);
+  });
+
+  it("opted-out guest: decline or unclear changes nothing and sends nothing", () => {
+    const s = applyReply(fresh(), "A", optOut, min(3)).state;
+    for (const c of [no, unclear, optOut]) {
+      const r = applyReply(s, "A", c, min(4));
+      expect(r.outcome).toBe("ignored_opted_out");
+      expect(r.outbound).toEqual([]);
+      expect(r.state.guests[0].state).toBe("OPTED_OUT");
+    }
   });
 
   it("clarification happens exactly once, and is not a reminder", () => {

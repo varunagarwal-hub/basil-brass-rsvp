@@ -127,3 +127,12 @@ Deadline: 1 Dec 2026 EOD. Full scope. Work in blocks A–H; stop at GATE 1 (afte
   Reminder gap 0 → treated as 1 min; decimals rounded up. Window > 120 min → warning.
 - Invalid upload → HTTP 400 with full JSON body.
 - `docs/private/` (the course brief) is gitignored; do not commit it.
+- **Opt-out (amended):** "never email again" binds OUTBOUND behaviour, not the count. An
+  opted-out guest who later writes "I'm coming" → CONFIRMED_YES, counted and seated, timed
+  by that new yes (outcome `reconsented`). Replies to their own message (got_reply, seat
+  confirmation, waitlist) are allowed; reminders/clarifications never. `opted_out` is a
+  sticky flag. Decline/unclear from an opted-out guest changes nothing.
+- **Yes → no → yes** restarts seating time at the new yes (accepted).
+- README architecture section must call out the `ValidInput` brand: only `validate()`
+  can construct it, and guest-send paths require it — invalid uploads can't reach a guest
+  send, enforced by the compiler.
