@@ -1,70 +1,38 @@
-// Resend inbound webhook. Phase 0 spike version: verify signature, fetch the body
-// (the webhook carries metadata only), log it, and echo it back to SPIKE_TO via Gmail
-// so the round trip is visible in an inbox. Always returns 200 so Resend never retries
-// forever. Replaced by the real reply pipeline in block D.
-import { Resend } from "resend";
-import { gmailTransport } from "@/lib/spike-mail";
+// Resend inbound webhook. Order: verify the signature, then fetch, route, store and process.
+// Nothing in the payload is acted on before verification. Always 200, or Resend retries
+// forever.
+import { db } from "@/db/client";
+import { fetchInbound, ingestInbound, verifyWebhook } from "@/email/resend-inbound";
+import { tickRun } from "@/lib/tick";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-export async function POST(req: Request) {
-  const raw = await req.text();
-  try {
-    const secret = process.env.RESEND_WEBHOOK_SECRET;
-    const apiKey = process.env.RESEND_API_KEY;
-    if (!secret || !apiKey) {
-      console.error("[inbound] RESEND_WEBHOOK_SECRET / RESEND_API_KEY missing");
-      return Response.json({ ok: true, handled: false, reason: "not configured" });
-    }
-    const resend = new Resend(apiKey);
-    let event;
-    try {
-      event = resend.webhooks.verify({
-        payload: raw,
-        headers: {
-          id: req.headers.get("svix-id") ?? "",
-          timestamp: req.headers.get("svix-timestamp") ?? "",
-          signature: req.headers.get("svix-signature") ?? "",
-        },
-        webhookSecret: secret,
-      });
-    } catch (e) {
-      console.warn("[inbound] signature verification failed", (e as Error).message);
-      return Response.json({ ok: true, handled: false, reason: "bad signature" });
-    }
-    if (event.type !== "email.received") {
-      return Response.json({ ok: true, handled: false, reason: `ignored ${event.type}` });
-    }
-    const emailId = event.data.email_id;
-    const { data: full, error } = await resend.emails.receiving.get(emailId);
-    if (error || !full) {
-      console.error("[inbound] receiving.get failed", error);
-      return Response.json({ ok: true, handled: false, reason: "fetch failed" });
-    }
-    const summary = {
-      email_id: emailId,
-      from: full.from,
-      to: full.to,
-      subject: full.subject,
-      message_id: full.message_id,
-      in_reply_to: full.headers?.["in-reply-to"] ?? null,
-      text: (full.text ?? "").slice(0, 2000),
-    };
-    console.log("[inbound] received", JSON.stringify(summary));
+const ok = (body: Record<string, unknown>) =>
+  new Response(JSON.stringify({ ok: true, ...body }), { status: 200, headers: { "content-type": "application/json" } });
 
-    if (process.env.SPIKE_TO) {
-      await gmailTransport().sendMail({
-        from: `Basil & Brass RSVP <${process.env.GMAIL_USER}>`,
-        to: process.env.SPIKE_TO,
-        subject: `[SPIKE] Inbound received from ${full.from}`,
-        text: `The Resend webhook on the live deployment received and fetched this reply:\n\n${JSON.stringify(summary, null, 2)}`,
-      });
+export async function POST(req: Request) {
+  try {
+    const raw = await req.text();
+    const v = verifyWebhook(raw, req.headers);
+    if (!v.ok) {
+      if (v.reason === "bad signature") console.warn("[inbound] rejected: bad signature");
+      return ok({ handled: false, reason: v.reason });
     }
-    return Response.json({ ok: true, handled: true, email_id: emailId });
+    const sql = await db();
+    if (!sql) return ok({ handled: false, reason: "database unavailable" });
+    const mail = await fetchInbound(v.emailId);
+    if (!mail) return ok({ handled: false, reason: "could not fetch body" });
+    const res = await ingestInbound(sql, mail, "email");
+    if (res.duplicate) return ok({ handled: false, reason: "duplicate" });
+    if (res.route.run_id && res.route.guest_id) {
+      // Apply immediately so the guest gets their acknowledgement or clarification now.
+      await tickRun(sql, res.route.run_id).catch((e) => console.error("[inbound] tick", e));
+    }
+    return ok({ handled: true, match: res.route.method, outcome: res.outcome });
   } catch (e) {
     console.error("[inbound] unexpected", e);
-    return Response.json({ ok: true, handled: false, reason: "error" });
+    return ok({ handled: false, reason: "error" });
   }
 }

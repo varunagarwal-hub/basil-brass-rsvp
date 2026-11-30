@@ -1,7 +1,8 @@
 // Run orchestration: the glue between transports, the pure engine, the classification
 // stage and persistence. Email delivery (block D) drains the outbox this module fills.
 import { customAlphabet } from "nanoid";
-import { HEADCOUNT_FIELD_MODE } from "@/config";
+import { HEADCOUNT_FIELD_MODE, SEND_BUDGET } from "@/config";
+import { applySendBudget } from "./budget";
 import { isReservedAddress } from "@/engine/address";
 import { applyReply, planOutreach, startRun } from "@/engine/lifecycle";
 import { parseWorkbook } from "@/engine/parse";
@@ -19,8 +20,6 @@ import { invalidPayload, validPayload, type RunPayload } from "./payload";
 export const newRunId = customAlphabet("23456789abcdefghjkmnpqrstuvwxyz", 10);
 const newToken = customAlphabet("0123456789abcdefghijklmnopqrstuvwxyz", 14);
 
-const LIVE_RUNS_PER_CLIENT_PER_HOUR = 10;
-const LIVE_RUNS_GLOBAL_PER_DAY = 60;
 
 export interface CreateResult {
   status: number;
@@ -198,12 +197,27 @@ async function createLive(input: ValidInput, warnings: Issue[], ctx: Ctx): Promi
   const started = startRun(input, ctx.now);
   const { state, outbound } = planOutreach(started, ctx.now);
   const report = buildReport(state, HEADCOUNT_FIELD_MODE);
-  const outRows = toOutboxRows("live", outbound);
-  const realRecipients = outRows.filter((r) => r.status === "pending").length;
-  const simulatedCount = outRows.length - realRecipients;
+  let outRows = toOutboxRows("live", outbound);
+  const simulatedCount = outRows.filter((r) => r.status === "simulated").length;
 
   const { sql, problem } = await safeDb();
   const allWarnings = problem ? [...warnings, problem] : [...warnings];
+  let throttledCount = 0;
+  if (sql && outRows.some((r) => r.status === "pending")) {
+    // Throttle the sending, never the run: the upload always succeeds with the full report.
+    const used = await Q.guestSendsUsed(sql, ctx.client).catch(() => ({ clientHour: 0, clientDay: 0, globalDay: 0 }));
+    const b = applySendBudget(outRows, used);
+    outRows = b.rows;
+    throttledCount = b.throttled;
+  }
+  const realRecipients = outRows.filter((r) => r.status === "pending").length;
+  if (throttledCount > 0) {
+    allWarnings.push({
+      code: "SEND_BUDGET_THROTTLED",
+      severity: "warning",
+      message: `${throttledCount} invitation(s) exceeded the send budget (${SEND_BUDGET.perClientPerHour}/hour, ${SEND_BUDGET.perClientPerDay}/day per client) and were recorded as throttled instead of sent. The run and its report are unaffected.`,
+    });
+  }
   if (simulatedCount > 0) {
     allWarnings.push({
       code: "RESERVED_RECIPIENTS_SIMULATED",
@@ -214,26 +228,6 @@ async function createLive(input: ValidInput, warnings: Issue[], ctx: Ctx): Promi
 
   let persisted = false;
   if (sql) {
-    if (realRecipients > 0) {
-      const perClient = await Q.rateLimitHit(sql, `live:${ctx.client}`, LIVE_RUNS_PER_CLIENT_PER_HOUR, 3600).catch(() => ({ allowed: true, count: 0 }));
-      const global = await Q.rateLimitHit(sql, "live:global", LIVE_RUNS_GLOBAL_PER_DAY, 86400).catch(() => ({ allowed: true, count: 0 }));
-      if (!perClient.allowed || !global.allowed) {
-        const payload = validPayload({
-          runId: null,
-          mode: "live",
-          base: ctx.base,
-          state,
-          report,
-          warnings: allWarnings,
-          message: "Rate limit reached for runs that email real addresses. The file is valid (report shown), but no run was started and nothing was sent. Try again later, or use mode=direct.",
-          persisted: false,
-          headcountMode: HEADCOUNT_FIELD_MODE,
-        });
-        payload.ok = false;
-        payload.errors = [{ code: "RATE_LIMITED", severity: "error", message: "Too many live runs with real recipients; try again later." }];
-        return { status: 429, payload, deliverRunId: null };
-      }
-    }
     try {
       const tokens = new Map(state.guests.map((g) => [g.guest_id, `r${newToken()}`]));
       await Q.atomically(sql, [
@@ -257,7 +251,7 @@ async function createLive(input: ValidInput, warnings: Issue[], ctx: Ctx): Promi
         Q.qInsertOutbox(sql, ctx.runId, outRows),
         Q.qLog(sql, ctx.runId, [
           { level: "info", message: `Run started: ${state.guests.length} guests, window ${state.event.rsvp_window_minutes} min, capacity ${state.event.venue_capacity}` },
-          { level: "info", message: `Queued ${outRows.length} invite(s): ${realRecipients} to send, ${simulatedCount} simulated (reserved domain)` },
+          { level: "info", message: `Queued ${outRows.length} invite(s): ${realRecipients} to send, ${simulatedCount} simulated (reserved domain), ${throttledCount} throttled (send budget)` },
         ]),
       ]);
       persisted = true;
@@ -268,7 +262,7 @@ async function createLive(input: ValidInput, warnings: Issue[], ctx: Ctx): Promi
   }
 
   const message = persisted
-    ? `Run started. ${state.guests.length} invitation(s) queued (${realRecipients} real, ${simulatedCount} simulated). The RSVP window closes at ${new Date(state.closes_at).toISOString()}; the host then receives the final headcount.`
+    ? `Run started. ${state.guests.length} invitation(s) queued (${realRecipients} to send, ${simulatedCount} simulated, ${throttledCount} throttled). The RSVP window closes at ${new Date(state.closes_at).toISOString()}; the host then receives the final headcount.`
     : "The file is valid and the report below reflects it, but the run could not be saved, so no email will be sent.";
   const payload = validPayload({
     runId: persisted ? ctx.runId : null,
@@ -397,13 +391,19 @@ export interface ProcessSummary {
   closed: boolean;
 }
 
-export async function processRun(sql: Sql, runId: string, now: number, owner: string): Promise<ProcessSummary> {
+export async function processRun(sql: Sql, runId: string, now: number, owner: string, opts: { forceClose?: boolean } = {}): Promise<ProcessSummary> {
   const summary: ProcessSummary = { run_id: runId, replies_applied: 0, queued: {}, closed: false };
   if (!(await Q.claimLease(sql, runId, owner))) return { ...summary, skipped: "leased" };
   try {
     const run = await Q.getRun(sql, runId);
     if (!run || run.status !== "OPEN" || run.mode !== "live" || !run.state) return { ...summary, skipped: run ? `status ${run.status}` : "missing" };
     let state = run.state;
+    let forced = false;
+    if (opts.forceClose && !state.closed && now < state.closes_at) {
+      // Test harness: pull the window shut now. Replies already received still count.
+      state = { ...state, closes_at: now };
+      forced = true;
+    }
     const outbound: { o: Outbound; at: number }[] = [];
     const inboundMarks: ReturnType<typeof Q.qMarkInboundProcessed>[] = [];
     const logs: Q.LogInsert[] = [];
@@ -444,14 +444,22 @@ export async function processRun(sql: Sql, runId: string, now: number, owner: st
       summary.closed = true;
     }
 
-    const rows = outbound.flatMap(({ o, at }) => toOutboxRows("live", [o], at));
+    let rows = outbound.flatMap(({ o, at }) => toOutboxRows("live", [o], at));
+    if (rows.some((r) => r.status === "pending")) {
+      const used = await Q.guestSendsUsed(sql, run.client_hash).catch(() => ({ clientHour: 0, clientDay: 0, globalDay: 0 }));
+      const b = applySendBudget(rows, used);
+      rows = b.rows;
+      if (b.throttled > 0) logs.push({ level: "warn", message: `${b.throttled} guest email(s) throttled by the send budget (recorded, not sent)` });
+    }
     for (const r of rows) summary.queued[r.kind] = (summary.queued[r.kind] ?? 0) + 1;
     if (rows.length > 0) logs.push({ level: "info", message: `Queued ${rows.length} email(s)`, meta: summary.queued });
 
-    const changed = summary.replies_applied > 0 || rows.length > 0 || summary.closed || inboundMarks.length > 0;
+    if (forced) logs.unshift({ level: "warn", message: "Window force-closed from the test harness" });
+    const changed = summary.replies_applied > 0 || rows.length > 0 || summary.closed || inboundMarks.length > 0 || forced;
     if (changed) {
       await Q.atomically(sql, [
         Q.qUpdateRunState(sql, runId, run.version, { state, status: state.closed ? "CLOSED" : "OPEN", closed_at: closedAt, final_report: finalReport }),
+        forced ? sql.query(`UPDATE runs SET closes_at = $2 WHERE id = $1`, [runId, new Date(state.closes_at).toISOString()]) : null,
         Q.qUpsertGuests(sql, runId, state.guests, labelsOf(state)),
         Q.qInsertOutbox(sql, runId, rows),
         ...inboundMarks,

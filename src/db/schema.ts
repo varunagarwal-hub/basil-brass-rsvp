@@ -2,7 +2,7 @@
 // src/db/schema.sql is a human-readable copy; a test keeps the two identical.
 
 /** Bump when SCHEMA changes; cold starts skip DDL when the stored version matches. */
-export const SCHEMA_VERSION = "3";
+export const SCHEMA_VERSION = "4";
 
 export const SCHEMA: string[] = [
   `CREATE TABLE IF NOT EXISTS app_meta (
@@ -70,7 +70,7 @@ export const SCHEMA: string[] = [
   to_addr          TEXT NOT NULL,
   subject          TEXT NOT NULL,
   body             TEXT,
-  status           TEXT NOT NULL CHECK (status IN ('pending', 'sending', 'sent', 'simulated', 'failed', 'unknown', 'capped')),
+  status           TEXT NOT NULL,
   simulated_reason TEXT,
   attempts         INTEGER NOT NULL DEFAULT 0,
   claimed_until    TIMESTAMPTZ,
@@ -80,7 +80,12 @@ export const SCHEMA: string[] = [
   sent_at          TIMESTAMPTZ,
   UNIQUE (run_id, key)
 )`,
+  `ALTER TABLE outbox DROP CONSTRAINT IF EXISTS outbox_status_check`,
+  `ALTER TABLE outbox ADD CONSTRAINT outbox_status_check CHECK (status IN ('pending', 'sending', 'sent', 'simulated', 'throttled', 'failed', 'unknown', 'capped'))`,
   `CREATE INDEX IF NOT EXISTS outbox_pending_idx ON outbox (status, created_at) WHERE status IN ('pending', 'sending')`,
+  `CREATE INDEX IF NOT EXISTS outbox_created_idx ON outbox (created_at)`,
+  `CREATE INDEX IF NOT EXISTS outbox_msgid_idx ON outbox (provider_msg_id)`,
+  `CREATE INDEX IF NOT EXISTS runs_client_idx ON runs (client_hash)`,
 
   // Structural guard: an INVALID run can only ever queue a rejection notice to its host,
   // and only an INVALID run can queue one. Enforced by the database, not by convention.

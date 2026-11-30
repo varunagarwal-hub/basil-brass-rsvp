@@ -1,0 +1,58 @@
+// The tick: for every OPEN live run — ingest replies, chase, close — then drain the outbox.
+// Idempotent: the lease serialises processing per run, outbox keys dedupe emails, and each
+// outbox row is claimed before it is sent. Safe to call from cron, the dashboard poll and
+// the manual button at the same time.
+import type { Sql } from "@/db/client";
+import * as Q from "@/db/queries";
+import { deliverRun, runsWithPendingOutbox, type DeliverSummary } from "@/email/deliver";
+import { newOwner } from "./http";
+import { processRun, type ProcessSummary } from "./runs";
+
+export interface TickSummary {
+  at: string;
+  runs: (ProcessSummary & { delivery?: DeliverSummary; error?: string })[];
+  deliveries: DeliverSummary[];
+  ms: number;
+}
+
+export type RunTick = ProcessSummary & { delivery?: DeliverSummary; error?: string };
+
+export async function tickRun(sql: Sql, runId: string, now = Date.now(), opts: { forceClose?: boolean } = {}): Promise<RunTick> {
+  const owner = newOwner();
+  let processed: ProcessSummary;
+  try {
+    processed = await processRun(sql, runId, now, owner, opts);
+  } catch (e) {
+    await Promise.resolve(Q.qLog(sql, runId, [{ level: "error", message: "Tick failed for run", meta: { error: (e as Error).message } }])).catch(() => undefined);
+    return { run_id: runId, replies_applied: 0, queued: {}, closed: false, error: (e as Error).message } as ProcessSummary & { error: string };
+  }
+  let delivery: DeliverSummary | undefined;
+  try {
+    delivery = await deliverRun(sql, runId);
+  } catch (e) {
+    console.error("[tick] deliver", runId, e);
+  }
+  return { ...processed, delivery };
+}
+
+export async function tickAll(sql: Sql, now = Date.now(), budgetMs = 240_000): Promise<TickSummary> {
+  const started = Date.now();
+  const out: TickSummary = { at: new Date(now).toISOString(), runs: [], deliveries: [], ms: 0 };
+  const open = await Q.listOpenRunIds(sql, 50);
+  for (const id of open) {
+    if (Date.now() - started > budgetMs) break;
+    out.runs.push(await tickRun(sql, id, now));
+  }
+  // Anything still queued elsewhere (rejection notices, closed runs' last emails, retries).
+  for (const id of await runsWithPendingOutbox(sql, 25)) {
+    if (Date.now() - started > budgetMs) break;
+    if (open.includes(id)) continue;
+    try {
+      out.deliveries.push(await deliverRun(sql, id));
+    } catch (e) {
+      console.error("[tick] deliver", id, e);
+    }
+  }
+  out.ms = Date.now() - started;
+  return out;
+}

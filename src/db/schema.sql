@@ -1,4 +1,4 @@
--- Basil & Brass RSVP — database schema (version 3).
+-- Basil & Brass RSVP — database schema (version 4).
 -- Generated from src/db/schema.ts by scripts/write-schema.ts; applied automatically on first DB touch.
 
 CREATE TABLE IF NOT EXISTS app_meta (
@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS outbox (
   to_addr          TEXT NOT NULL,
   subject          TEXT NOT NULL,
   body             TEXT,
-  status           TEXT NOT NULL CHECK (status IN ('pending', 'sending', 'sent', 'simulated', 'failed', 'unknown', 'capped')),
+  status           TEXT NOT NULL,
   simulated_reason TEXT,
   attempts         INTEGER NOT NULL DEFAULT 0,
   claimed_until    TIMESTAMPTZ,
@@ -79,7 +79,17 @@ CREATE TABLE IF NOT EXISTS outbox (
   UNIQUE (run_id, key)
 );
 
+ALTER TABLE outbox DROP CONSTRAINT IF EXISTS outbox_status_check;
+
+ALTER TABLE outbox ADD CONSTRAINT outbox_status_check CHECK (status IN ('pending', 'sending', 'sent', 'simulated', 'throttled', 'failed', 'unknown', 'capped'));
+
 CREATE INDEX IF NOT EXISTS outbox_pending_idx ON outbox (status, created_at) WHERE status IN ('pending', 'sending');
+
+CREATE INDEX IF NOT EXISTS outbox_created_idx ON outbox (created_at);
+
+CREATE INDEX IF NOT EXISTS outbox_msgid_idx ON outbox (provider_msg_id);
+
+CREATE INDEX IF NOT EXISTS runs_client_idx ON runs (client_hash);
 
 CREATE OR REPLACE FUNCTION outbox_guard() RETURNS trigger AS $fn$
 DECLARE r RECORD;

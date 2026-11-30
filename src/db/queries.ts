@@ -9,7 +9,7 @@ const iso = (ms: number | null | undefined) => (ms === null || ms === undefined 
 
 export type RunMode = "live" | "direct";
 export type RunStatus = "INVALID" | "OPEN" | "CLOSED";
-export type OutboxStatus = "pending" | "sending" | "sent" | "simulated" | "failed" | "unknown" | "capped";
+export type OutboxStatus = "pending" | "sending" | "sent" | "simulated" | "throttled" | "failed" | "unknown" | "capped";
 
 export interface RunRow {
   id: string;
@@ -30,6 +30,7 @@ export interface RunRow {
   closed_at: string | null;
   final_report: string | null;
   sends_count: number;
+  client_hash: string | null;
   version: number;
 }
 
@@ -225,7 +226,8 @@ export function qInsertInbound(sql: Sql, rows: InboundInsert[]): Q | null {
     `INSERT INTO inbound (provider_msg_id, run_id, guest_id, source, from_addr, to_addr, subject, body, cleaned, match_method,
        classification, outcome, received_at, processed_at)
      VALUES ${tuples.join(",")}
-     ON CONFLICT (provider_msg_id) DO NOTHING`,
+     ON CONFLICT (provider_msg_id) DO NOTHING
+     RETURNING id`,
     values,
   );
 }
@@ -339,6 +341,25 @@ export async function claimLease(sql: Sql, runId: string, owner: string, seconds
 
 export async function releaseLease(sql: Sql, runId: string, owner: string): Promise<void> {
   await sql.query(`UPDATE runs SET lease_until = NULL, lease_owner = NULL WHERE id = $1 AND lease_owner = $2`, [runId, owner]);
+}
+
+// ---------------------------------------------------------------------------
+// Send budget: guest emails queued or sent for a client (and globally) in a window.
+
+export async function guestSendsUsed(sql: Sql, clientHash: string | null): Promise<{ clientHour: number; clientDay: number; globalDay: number }> {
+  const rows = (await sql.query(
+    `SELECT
+       count(*) FILTER (WHERE r.client_hash = $1 AND o.created_at > now() - interval '1 hour') AS client_hour,
+       count(*) FILTER (WHERE r.client_hash = $1) AS client_day,
+       count(*) AS global_day
+     FROM outbox o JOIN runs r ON r.id = o.run_id
+     WHERE o.created_at > now() - interval '1 day'
+       AND o.status IN ('pending', 'sending', 'sent', 'unknown')
+       AND o.kind IN ('invite', 'reminder', 'clarify', 'got_reply', 'seat_confirm', 'waitlist')`,
+    [clientHash ?? ""],
+  )) as Record<string, string>[];
+  const r = rows[0] ?? {};
+  return { clientHour: Number(r.client_hour ?? 0), clientDay: Number(r.client_day ?? 0), globalDay: Number(r.global_day ?? 0) };
 }
 
 // ---------------------------------------------------------------------------

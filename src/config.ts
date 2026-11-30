@@ -20,6 +20,19 @@ export const EXPECTED_MAX_WINDOW_MINUTES = 120;
 /** Hard cap on outbound emails for a single run (guards quota and abuse). */
 export const MAX_SENDS_PER_RUN = 600;
 
+/**
+ * Send budget. Uploads are never refused: a valid file always gets a run and a 200 with the
+ * correct report. What is throttled is real *sending* to guests — emails beyond the budget
+ * are recorded as "throttled" (like reserved-domain simulation) instead of being sent.
+ * Host emails (final report, escalations, rejections) are never throttled.
+ */
+export const SEND_BUDGET = {
+  perClientPerHour: 60,
+  perClientPerDay: 300,
+  /** Safety margin under Gmail's ~500/day account limit, across all clients. */
+  globalPerDay: 450,
+};
+
 /** Hard cap on guest rows accepted from a single file. */
 export const MAX_GUESTS = 500;
 
