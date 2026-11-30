@@ -43,3 +43,6 @@ next-env.d.ts
 
 # local reference material not for the public repo
 docs/private/
+
+.vercel
+.env*
