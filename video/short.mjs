@@ -1,0 +1,113 @@
+// The ~2-minute cut: the best moments of the full recording, waiting removed, each clip timed
+// to its voiceover line. Builds two files from out/basil-brass-demo.mp4:
+//   out/basil-brass-2min-voiced.mp4   with a Gemini TTS voiceover
+//   out/basil-brass-2min-silent.mp4   same picture, no audio (record your own over it)
+// and writes docs/NARRATION-2MIN.md with the lines and their timestamps.
+//   node --env-file=../.env.local short.mjs [--voice Charon]
+import { existsSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { tts } from "./tts.mjs";
+
+const require = createRequire(import.meta.url);
+const FFMPEG = require("ffmpeg-static");
+const FFPROBE = require("@ffprobe-installer/ffprobe").path;
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const OUT = path.join(HERE, "out");
+const MASTER = path.join(OUT, "basil-brass-demo.mp4");
+const voiceArg = process.argv.indexOf("--voice");
+const VOICE = voiceArg > 0 ? process.argv[voiceArg + 1] : "Charon";
+const STYLE = "Read this as a calm, confident product demo narrator: warm, clear, unhurried, natural pauses between sentences.";
+
+// [master start s, master end s, speed, voiceover line]
+const CLIPS = [
+  [0.5, 4.0, 1, "This is Basil and Brass: an agent that gets an event's headcount right, without anyone chasing a single guest."],
+  [6.5, 11.0, 1, "Two hundred and thirty tests pass. But tests only check that the code does what I wrote."],
+  [19.0, 30.0, 1, "So I built an eval: sixty-two real replies, Gemini against plain keywords. Gemini gets ninety-seven percent right; keywords, eighty-nine. The very first run caught one reply in four silently falling back, so I fixed it."],
+  [48.0, 57.0, 1.6, "The host drops in one spreadsheet: the guest list, and the event."],
+  [57.0, 65.0, 1, "Every guest is invited straight away. The dashboard tracks the headcount, seats against capacity, and the time left."],
+  [73.0, 84.0, 2.2, "Guests answer in their own words, even in Hinglish."],
+  [118.0, 129.0, 1, "Gemini reads every reply. VIPs are seated first, parties are never split, and anyone who doesn't fit is told they're on the waitlist."],
+  [138.0, 147.0, 1.3, "One switch pauses all outgoing email. Replies are still read, and nothing is lost."],
+  [192.0, 203.0, 1.2, "A broken file is rejected, with every problem listed at once, and no guest is ever emailed. The type system and the database both guarantee it."],
+  [237.0, 250.0, 1, "On real mail, Gemini once timed out. The keyword fallback answered instead, and the decision trail shows exactly why."],
+  [265.0, 274.0, 1, "This run went to real Gmail and Outlook inboxes. When the window closes, the host gets one exact headcount, and the caterer is never contacted."],
+  [290.0, 298.0, 1, "This VIP replied last, and was still seated first."],
+  [339.0, 347.0, 1, "Every part of the system reports its own health, so nothing ever degrades silently."],
+  [353.0, 357.5, 1, "It's live, and the code is public. Thank you."],
+];
+
+const W = 1280;
+const H = 720;
+const FPS = 30;
+const LEAD = 0.25; // silence before each line
+const TAIL = 0.45; // breath after each line
+
+const dur = (f) => Number(spawnSync(FFPROBE, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { encoding: "utf8" }).stdout.trim());
+const run = (args) => {
+  const r = spawnSync(FFMPEG, ["-y", "-v", "error", ...args], { stdio: "inherit" });
+  if (r.status !== 0) throw new Error("ffmpeg failed");
+};
+
+if (!existsSync(MASTER)) throw new Error("build the full cut first: npm run assemble");
+
+// 1. Voiceover lines (cached per voice).
+const voDir = path.join(OUT, "vo", VOICE);
+spawnSync("node", ["-e", `require("fs").mkdirSync(${JSON.stringify(voDir)},{recursive:true})`]);
+const lines = [];
+for (let i = 0; i < CLIPS.length; i++) {
+  const wav = path.join(voDir, `${String(i + 1).padStart(2, "0")}.wav`);
+  if (!existsSync(wav)) {
+    process.stdout.write(`voice ${i + 1}/${CLIPS.length} … `);
+    await tts(CLIPS[i][3], wav, VOICE); // no style prompt: the TTS model reads it aloud
+    console.log("ok");
+  }
+  lines.push({ wav, len: dur(wav) });
+}
+
+// 2. Each clip lasts as long as its line needs; the picture is trimmed, or held on its last
+//    frame, to match.
+const inputs = [];
+const vf = [];
+const af = [];
+const timeline = [];
+let t = 0;
+CLIPS.forEach(([a, b, speed, text], i) => {
+  const visual = (b - a) / speed;
+  const need = LEAD + lines[i].len + TAIL;
+  const d = Math.max(Math.min(visual, need + 1.2), need); // never longer than the line plus a beat
+  inputs.push("-ss", a.toFixed(3), "-t", (b - a).toFixed(3), "-i", MASTER);
+  vf.push(
+    `[${i}:v]setpts=(PTS-STARTPTS)/${speed},fps=${FPS},scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=0xFAF8F4,setsar=1,` +
+      `tpad=stop_mode=clone:stop_duration=${Math.max(0, d - visual + 0.1).toFixed(3)},trim=0:${d.toFixed(3)},setpts=PTS-STARTPTS,format=yuv420p[v${i}]`,
+  );
+  timeline.push({ i, start: t, end: t + d, text });
+  t += d;
+});
+lines.forEach((l, i) => inputs.push("-i", l.wav));
+CLIPS.forEach((_, i) => {
+  const d = timeline[i].end - timeline[i].start;
+  af.push(`[${CLIPS.length + i}:a]aformat=sample_rates=48000:channel_layouts=stereo,adelay=${Math.round(LEAD * 1000)}|${Math.round(LEAD * 1000)},apad,atrim=0:${d.toFixed(3)},asetpts=PTS-STARTPTS[a${i}]`);
+});
+const vcat = CLIPS.map((_, i) => `[v${i}]`).join("") + `concat=n=${CLIPS.length}:v=1:a=0[vout]`;
+const acat = CLIPS.map((_, i) => `[a${i}]`).join("") + `concat=n=${CLIPS.length}:v=0:a=1,loudnorm=I=-16:TP=-1.5:LRA=11[aout]`;
+
+const voiced = path.join(OUT, "basil-brass-2min-voiced.mp4");
+const silent = path.join(OUT, "basil-brass-2min-silent.mp4");
+console.log(`building ${t.toFixed(1)}s cut …`);
+run([...inputs, "-filter_complex", [...vf, ...af, vcat, acat].join(";"), "-map", "[vout]", "-map", "[aout]", "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-r", String(FPS), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", voiced]);
+run(["-i", voiced, "-map", "0:v", "-c", "copy", "-movflags", "+faststart", silent]);
+
+// 3. Narration for the silent cut (same lines, real timestamps).
+const ts = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const md = [
+  "# Narration — 2-minute cut",
+  "",
+  `Read over \`video/out/basil-brass-2min-silent.mp4\` (${ts(t)}). The voiced version uses exactly these lines (Gemini TTS, voice “${VOICE}”).`,
+  "",
+  ...timeline.map((x) => `**${ts(x.start)} – ${ts(x.end)}**  \n${x.text}\n`),
+].join("\n");
+writeFileSync(path.join(HERE, "..", "docs", "NARRATION-2MIN.md"), md + "\n");
+console.log(`\n${voiced}\n${silent}\nnarration: docs/NARRATION-2MIN.md`);
