@@ -593,10 +593,12 @@ export async function loadRunPayload(runId: string, base: string): Promise<{ sta
   const outbox = await Q.listOutbox(sql, runId);
   // Which mode did a closed run's emailed report use? Re-render both and match byte-for-byte,
   // so the dashboard labels an older run correctly after the default changed.
+  // When both renderings are identical (nobody attending, or no plus-ones), the report is valid
+  // in either mode, so it keeps the current default label.
   let reportMode: "plus_ones" | "total_seats" = HEADCOUNT_FIELD_MODE;
-  if (run.final_report) {
-    if (run.final_report === buildReport(state, "plus_ones").report) reportMode = "plus_ones";
-    else if (run.final_report === buildReport(state, "total_seats").report) reportMode = "total_seats";
+  if (run.final_report && run.final_report !== buildReport(state, HEADCOUNT_FIELD_MODE).report) {
+    const other = HEADCOUNT_FIELD_MODE === "plus_ones" ? "total_seats" : "plus_ones";
+    if (run.final_report === buildReport(state, other).report) reportMode = other;
   }
   const payload = validPayload({
     runId,
