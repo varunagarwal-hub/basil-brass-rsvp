@@ -385,6 +385,28 @@ async function createDirect(input: ValidInput, replies: { guest_id: string; repl
 // Process (the per-run tick): ingest replies, chase, close. Idempotent; one worker at a
 // time per run via the lease.
 
+/**
+ * Privacy: at the end of a run, drop stored inbound messages that turned out not to be RSVPs
+ * (sent before the run began, pure out-of-office, or unclear with no RSVP signal after the
+ * guest had already answered). Real replies — anything that changed or confirmed state, or
+ * triggered a clarification — are kept for the decision trail.
+ */
+export async function purgeNonRsvpInbound(sql: Sql, runId: string): Promise<number> {
+  const rows = (await sql.query(
+    `DELETE FROM inbound
+     WHERE run_id = $1 AND source = 'email' AND (
+       outcome IN ('ignored_before_start', 'ignored_auto_reply', 'unmatched')
+       OR (outcome = 'ignored_unclear_kept_answer'
+           AND COALESCE(classification->>'intent', 'UNCLEAR') = 'UNCLEAR'
+           AND COALESCE(jsonb_typeof(classification->'plus_ones'), 'null') = 'null'
+           AND (COALESCE(jsonb_typeof(classification->'dietary'), 'null') = 'null' OR classification->'dietary' = '{}'::jsonb))
+     )
+     RETURNING id`,
+    [runId],
+  )) as unknown[];
+  return rows.length;
+}
+
 export interface ProcessSummary {
   run_id: string;
   skipped?: string;
@@ -447,6 +469,7 @@ export async function processRun(
     for (const o of plan.outbound) outbound.push({ o, at: now });
 
     // 3. Close
+    let purgeOnClose = false;
     let finalReport: string | null = null;
     let closedAt: number | null = null;
     if (now >= state.closes_at && !state.closed) {
@@ -456,6 +479,7 @@ export async function processRun(
       closedAt = now;
       for (const o of c.outbound) outbound.push({ o, at: now });
       logs.push({ level: "info", message: `Window closed: headcount ${c.report.total_headcount}, ${c.report.seated} seated, ${c.report.waitlisted} waitlisted` });
+      purgeOnClose = true;
       summary.closed = true;
     }
 
@@ -485,6 +509,10 @@ export async function processRun(
         ...inboundMarks,
         Q.qLog(sql, runId, logs),
       ]);
+    }
+    if (purgeOnClose) {
+      const purged = await purgeNonRsvpInbound(sql, runId).catch(() => 0);
+      if (purged > 0) await Promise.resolve(Q.qLog(sql, runId, [{ level: "info", message: `Purged ${purged} stored message(s) that carried no RSVP signal` }])).catch(() => undefined);
     }
     return summary;
   } finally {

@@ -131,3 +131,31 @@ d("inbound channels", () => {
     expect(r.outcome).toBe("ignored_auto_reply");
   }, 60_000);
 });
+
+d("end-of-run purge", () => {
+  it("drops non-RSVP messages at close and keeps real replies", async () => {
+    process.env.DATABASE_URL = URL_;
+    const { db } = await import("@/db/client");
+    const { purgeNonRsvpInbound } = await import("@/lib/runs");
+    const s = (await db())!;
+    const id = `purge${Date.now()}`.slice(0, 20);
+    await s.query(`INSERT INTO runs (id, mode, status, validation) VALUES ($1, 'live', 'CLOSED', '{}'::jsonb)`, [id]);
+    const ins = (pid: string, outcome: string, cls: unknown) =>
+      s.query(`INSERT INTO inbound (provider_msg_id, run_id, guest_id, source, body, outcome, classification) VALUES ($1, $2, 'A', 'email', 'x', $3, $4::jsonb)`, [
+        `${id}:${pid}`,
+        id,
+        outcome,
+        cls === null ? null : JSON.stringify(cls),
+      ]);
+    await ins("before", "ignored_before_start", { intent: "UNCLEAR", plus_ones: null, dietary: null });
+    await ins("ooo", "ignored_auto_reply", null);
+    await ins("noise", "ignored_unclear_kept_answer", { intent: "UNCLEAR", plus_ones: null, dietary: null });
+    await ins("keep-yes", "confirmed", { intent: "ATTENDING", plus_ones: 1, dietary: {} });
+    await ins("keep-clarify", "clarify_sent", { intent: "UNCLEAR", plus_ones: null, dietary: null });
+    await ins("keep-update", "ignored_unclear_kept_answer", { intent: "UNCLEAR", plus_ones: 2, dietary: null });
+    expect(await purgeNonRsvpInbound(s, id)).toBe(3);
+    const left = (await s.query(`SELECT provider_msg_id FROM inbound WHERE run_id = $1 ORDER BY id`, [id])) as { provider_msg_id: string }[];
+    expect(left.map((r) => r.provider_msg_id.split(":")[1])).toEqual(["keep-yes", "keep-clarify", "keep-update"]);
+    await s.query(`DELETE FROM runs WHERE id = $1`, [id]);
+  }, 60_000);
+});

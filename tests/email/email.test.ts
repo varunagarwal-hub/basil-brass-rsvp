@@ -151,14 +151,27 @@ describe("auto-reply policy: classify everything, discard only a pure out-of-off
 });
 
 describe("IMAP relevance filter (the polled inbox is a real mailbox)", () => {
-  const rel = { senders: new Set(["guest@acme.co"]), eventIds: new Set(["EV-01"]) };
-  const m = (o: Partial<{ from: string; to: string[]; subject: string; headers: Record<string, string> }>) => ({ from: "x@y.co", to: ["me@gmail.com"], subject: "hello", headers: {}, ...o });
-  it("keeps replies to our messages, guest mail, token mail and [EV] subjects", async () => {
+  const rel = { senders: new Set(["guest@acme.co"]), eventIds: new Set(["EV-01"]), eventNames: new Set(["annual client dinner"]) };
+  const m = (o: Partial<{ from: string; to: string[]; subject: string; headers: Record<string, string>; text: string }>) => ({
+    from: "x@y.co",
+    to: ["me@gmail.com"],
+    subject: "hello",
+    headers: {},
+    text: "",
+    ...o,
+  });
+  it("keeps replies to our messages, token mail and [EV] subjects on their own", async () => {
     const { isRsvpRelated } = await import("@/email/gmail-imap");
     expect(isRsvpRelated(m({ headers: { "in-reply-to": "<invite.G001.0.abc@rsvp.basil-brass>" } }), rel)).toBe(true);
-    expect(isRsvpRelated(m({ from: "Guest@Acme.co" }), rel)).toBe(true);
     expect(isRsvpRelated(m({ to: ["r123@abc.resend.app"] }), rel, "abc.resend.app")).toBe(true);
     expect(isRsvpRelated(m({ subject: "Re: [EV-01] RSVP: Dinner" }), rel)).toBe(true);
+  });
+  it("a guest's address alone is not enough: the mail must name the event or say RSVP", async () => {
+    const { isRsvpRelated } = await import("@/email/gmail-imap");
+    expect(isRsvpRelated(m({ from: "Guest@Acme.co", subject: "Lunch tomorrow?" }), rel)).toBe(false);
+    expect(isRsvpRelated(m({ from: "guest@acme.co", subject: "Re: Annual Client Dinner" }), rel)).toBe(true);
+    expect(isRsvpRelated(m({ from: "guest@acme.co", subject: "re", text: "Yes to the RSVP, +1" }), rel)).toBe(true);
+    expect(isRsvpRelated(m({ from: "guest@acme.co", subject: "fwd", text: "about EV-01: count me in" }), rel)).toBe(true);
   });
   it("skips unrelated personal mail", async () => {
     const { isRsvpRelated } = await import("@/email/gmail-imap");

@@ -24,34 +24,48 @@ function addresses(a: AddressObject | AddressObject[] | undefined): string[] {
   return list.flatMap((x) => x.value.map((v) => v.address ?? "").filter(Boolean));
 }
 
-interface Relevance {
+export interface Relevance {
   senders: Set<string>;
   eventIds: Set<string>;
+  /** Lowercased event names of open runs. */
+  eventNames: Set<string>;
 }
 
 async function openRunRelevance(sql: Sql): Promise<Relevance> {
   const rows = (await sql.query(
-    `SELECT r.event_id, g.email_lc FROM runs r LEFT JOIN guests g ON g.run_id = r.id WHERE r.status = 'OPEN' AND r.mode = 'live'`,
-  )) as { event_id: string | null; email_lc: string | null }[];
+    `SELECT r.event_id, r.event_name, g.email_lc FROM runs r LEFT JOIN guests g ON g.run_id = r.id WHERE r.status = 'OPEN' AND r.mode = 'live'`,
+  )) as { event_id: string | null; event_name: string | null; email_lc: string | null }[];
   return {
     senders: new Set(rows.map((r) => r.email_lc).filter((x): x is string => !!x)),
     eventIds: new Set(rows.map((r) => r.event_id).filter((x): x is string => !!x)),
+    eventNames: new Set(rows.map((r) => r.event_name?.trim().toLowerCase()).filter((x): x is string => !!x && x.length >= 4)),
   };
 }
 
 /**
  * The polled inbox is the sender's real mailbox, so only mail that is plausibly an RSVP reply
- * is ever stored: a reply to one of our messages, mail from a guest of an open run, mail to a
- * guest's reply token, or a subject carrying an open run's [event_id]. Everything else is
- * skipped without being stored or logged.
+ * is ever stored. Strong evidence on its own: it replies to one of our messages (our
+ * Message-ID in In-Reply-To/References), it is addressed to a reply token, or its subject
+ * carries an open run's [event_id]. Coming from a guest's address is NOT enough on its own
+ * (guests send other mail too): it must also name an open event or say RSVP. Everything else
+ * is skipped without being parsed into the database or logged.
  */
-export function isRsvpRelated(m: Pick<InboundMail, "from" | "to" | "subject" | "headers">, rel: Relevance, inboundDomain?: string): boolean {
+export function isRsvpRelated(
+  m: Pick<InboundMail, "from" | "to" | "subject" | "headers"> & { text?: string },
+  rel: Relevance,
+  inboundDomain?: string,
+): boolean {
   const refs = `${m.headers["in-reply-to"] ?? ""} ${m.headers["references"] ?? ""}`;
   if (/@rsvp\.basil-brass>/i.test(refs)) return true;
-  if (rel.senders.has(m.from.toLowerCase())) return true;
   if (inboundDomain && m.to.some((a) => a.toLowerCase().endsWith(`@${inboundDomain.toLowerCase()}`))) return true;
   const ev = m.subject.match(/\[([^\]\s]{1,40})\]/)?.[1];
-  return !!ev && rel.eventIds.has(ev);
+  if (ev && rel.eventIds.has(ev)) return true;
+  if (!rel.senders.has(m.from.toLowerCase())) return false;
+  const hay = `${m.subject}\n${(m.text ?? "").slice(0, 2000)}`.toLowerCase();
+  if (/\brsvp\b/.test(hay)) return true;
+  for (const id of rel.eventIds) if (hay.includes(id.toLowerCase())) return true;
+  for (const name of rel.eventNames) if (hay.includes(name)) return true;
+  return false;
 }
 
 async function claimPollSlot(sql: Sql): Promise<boolean> {

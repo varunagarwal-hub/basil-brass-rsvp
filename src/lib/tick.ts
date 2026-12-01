@@ -49,6 +49,17 @@ export async function tickRun(sql: Sql, runId: string, now = Date.now(), opts: {
 
 export async function tickAll(sql: Sql, now = Date.now(), budgetMs = 240_000): Promise<TickSummary> {
   const started = Date.now();
+  // 0. Heartbeat: proves the external pinger (cron-job.org) is actually arriving.
+  await sql
+    .query(
+      `INSERT INTO system_flags (key, value, updated_at, updated_by) VALUES ('tick_heartbeat', jsonb_build_object('ticks', jsonb_build_array(now())), now(), 'tick')
+       ON CONFLICT (key) DO UPDATE SET updated_at = now(), value = jsonb_build_object('ticks',
+         (SELECT COALESCE(jsonb_agg(t), '[]'::jsonb) FROM (
+            SELECT t FROM jsonb_array_elements(system_flags.value->'ticks') AS t
+            WHERE (t #>> '{}')::timestamptz > now() - interval '15 minutes'
+            UNION ALL SELECT to_jsonb(now())) x))`,
+    )
+    .catch(() => undefined);
   // 1. Pull replies that reached the Gmail inbox (the webhook pushes the rest).
   const imap = await pollInbound(sql);
   const out: TickSummary = { at: new Date(now).toISOString(), imap, runs: [], deliveries: [], ms: 0 };

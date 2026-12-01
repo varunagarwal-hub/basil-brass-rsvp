@@ -12,7 +12,7 @@
     "test:smoke": "tsx scripts/smoke.ts",
     "fixtures": "tsx scripts/generate-fixtures.ts",
     "typecheck": "tsc --noEmit",
-    "test:db": "node --env-file=.env.local scripts/test-db.mjs",
+    "test:db": "node --env-file=.env.local --env-file=.env.test.local scripts/test-db.mjs",
     "cleanup": "node --env-file=.env.local --import tsx scripts/cleanup.ts",
     "eval": "node --env-file-if-exists=.env.local --import tsx scripts/eval.ts"
   },

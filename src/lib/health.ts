@@ -103,6 +103,27 @@ async function sending(): Promise<Subsystem> {
   }
 }
 
+async function cronState(): Promise<Subsystem> {
+  try {
+    const sql = await timed(db(), 5000);
+    if (!sql) return { status: "not_configured", detail: "no database" };
+    const rows = (await timed(sql.query(`SELECT value, updated_at FROM system_flags WHERE key = 'tick_heartbeat'`), 5000)) as { value: { ticks?: string[] }; updated_at: string }[];
+    const ticks = (rows[0]?.value?.ticks ?? []).map((t) => new Date(t).getTime()).filter((t) => Number.isFinite(t));
+    if (ticks.length === 0) return { status: "degraded", detail: "no full tick recorded yet — is the cron-job.org pinger running?" };
+    const last = Math.max(...ticks);
+    const ago = Math.round((Date.now() - last) / 1000);
+    const n10 = ticks.filter((t) => Date.now() - t < 600_000).length;
+    return {
+      status: ago <= 180 ? "ok" : "degraded",
+      detail: `last full tick ${ago}s ago; ${n10} in the last 10 min${ago > 180 ? " — the external pinger looks stopped" : ""}`,
+      last_tick: new Date(last).toISOString(),
+      ticks_last_10m: n10,
+    };
+  } catch (e) {
+    return { status: "degraded", detail: (e as Error).message.slice(0, 120) };
+  }
+}
+
 async function imapState(): Promise<Subsystem> {
   if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) return { status: "not_configured", detail: "Gmail credentials not set; only the Resend webhook receives replies" };
   try {
@@ -153,7 +174,7 @@ async function budgetState(): Promise<Subsystem> {
 }
 
 export async function healthReport() {
-  const [database_, gemini_, gmail_, resend_, sending_, budget_, imap_] = await Promise.all([
+  const [database_, gemini_, gmail_, resend_, sending_, budget_, imap_, cron_] = await Promise.all([
     database().catch((e): Subsystem => ({ status: "down", detail: String(e) })),
     gemini().catch((e): Subsystem => ({ status: "degraded", detail: String(e) })),
     gmail().catch((e): Subsystem => ({ status: "down", detail: String(e) })),
@@ -161,8 +182,9 @@ export async function healthReport() {
     sending().catch((e): Subsystem => ({ status: "degraded", detail: String(e) })),
     budgetState().catch((e): Subsystem => ({ status: "degraded", detail: String(e) })),
     imapState().catch((e): Subsystem => ({ status: "degraded", detail: String(e) })),
+    cronState().catch((e): Subsystem => ({ status: "degraded", detail: String(e) })),
   ]);
-  const subsystems = { database: database_, gemini: gemini_, gmail: gmail_, resend_inbound: resend_, gmail_imap: imap_, sending: sending_, send_budget: budget_ };
+  const subsystems = { database: database_, gemini: gemini_, gmail: gmail_, resend_inbound: resend_, gmail_imap: imap_, sending: sending_, send_budget: budget_, cron: cron_ };
   const levels = Object.values(subsystems).map((s) => s.status);
   const overall: Level = database_.status === "down" ? "down" : levels.every((l) => l === "ok") ? "ok" : "degraded";
   return { overall, subsystems };
