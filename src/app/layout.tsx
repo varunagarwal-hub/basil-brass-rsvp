@@ -1,10 +1,36 @@
 import type { Metadata } from "next";
-import { Instrument_Serif, Inter_Tight, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const serif = Instrument_Serif({ variable: "--nf-serif", subsets: ["latin"], weight: "400", style: ["normal", "italic"] });
-const sans = Inter_Tight({ variable: "--nf-sans", subsets: ["latin"], weight: ["400", "500", "600"] });
-const mono = JetBrains_Mono({ variable: "--nf-mono", subsets: ["latin"], weight: ["400", "500"] });
+// Google Fonts (Instrument Serif, Inter Tight, JetBrains Mono — SIL OFL), self-hosted through
+// next/font/local. next/font/google fetches from Google at build time, and that fetch broke
+// the Vercel build (font URLs came back without a file extension), so the build no longer
+// depends on Google's servers. Files: src/app/fonts (from Fontsource 5.3.0).
+const serif = localFont({
+  variable: "--nf-serif",
+  display: "swap",
+  src: [
+    { path: "./fonts/instrument-serif-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/instrument-serif-latin-400-italic.woff2", weight: "400", style: "italic" },
+  ],
+});
+const sans = localFont({
+  variable: "--nf-sans",
+  display: "swap",
+  src: [
+    { path: "./fonts/inter-tight-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/inter-tight-latin-500-normal.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/inter-tight-latin-600-normal.woff2", weight: "600", style: "normal" },
+  ],
+});
+const mono = localFont({
+  variable: "--nf-mono",
+  display: "swap",
+  src: [
+    { path: "./fonts/jetbrains-mono-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/jetbrains-mono-latin-500-normal.woff2", weight: "500", style: "normal" },
+  ],
+});
 
 export const metadata: Metadata = {
   title: "Basil & Brass — RSVP",
