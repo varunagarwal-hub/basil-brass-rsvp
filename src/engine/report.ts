@@ -169,6 +169,7 @@ export function closeRun(state: RunState, mode: HeadcountMode = HEADCOUNT_FIELD_
   outbound.push(host("final", null));
   for (const r of report.guests) {
     const g = byId.get(r.guest_id) as GuestRun;
+    if (g.mail_suppressed) continue;
     if (r.status === "ATTENDING") outbound.push(guestMail("seat_confirm", g));
     else if (r.status === "WAITLISTED") outbound.push(guestMail("waitlist", g));
   }

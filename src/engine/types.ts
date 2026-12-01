@@ -151,6 +151,11 @@ export interface GuestRun extends Guest {
   reply_count: number;
   /** Has ever asked to be left alone. Sticky: never chased again, even after re-consent. */
   opted_out: boolean;
+  /**
+   * Set when the guest opts out; cleared only when they write back themselves. While set, no
+   * email of any kind goes to them — a host override can count them but never contact them.
+   */
+  mail_suppressed?: boolean;
   reminders_sent: number;
   clarify_sent: boolean;
   invited_at: number | null;

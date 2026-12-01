@@ -423,6 +423,107 @@ function Kv({ k, children }: { k: string; children: React.ReactNode }) {
   );
 }
 
+function OverridePanel({ runId, guest, data, open, onDone }: { runId: string; guest: ActivityGuest; data: Activity; open: boolean; onDone: () => Promise<void> }) {
+  const [status, setStatus] = useState<"ATTENDING" | "DECLINED">(guest.state === "CONFIRMED_YES" ? "ATTENDING" : "ATTENDING");
+  const [plus, setPlus] = useState<string>(String(guest.state === "CONFIRMED_YES" ? guest.plus_ones : 0));
+  const [actor, setActor] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const history = data.overrides.filter((o) => o.guest_id === guest.guest_id);
+
+  const save = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/run/${runId}/override`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ guest_id: guest.guest_id, status, plus_ones: status === "ATTENDING" ? Number(plus) : null, actor: actor || undefined, note: note || undefined }),
+      });
+      const j = await res.json().catch(() => null);
+      setMsg(j?.message ?? `HTTP ${res.status}`);
+      if (j?.ok) {
+        setNote("");
+        await onDone();
+      }
+    } catch {
+      setMsg("Request failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section>
+      <div className="mb-1.5 flex items-baseline justify-between">
+        <div className="font-serif text-[17px] leading-none">Host override</div>
+        <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted">audited · no email sent</span>
+      </div>
+      {open ? (
+        <div className="rounded-[3px] border border-line bg-surface p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {(["ATTENDING", "DECLINED"] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setStatus(s)}
+                aria-pressed={status === s}
+                className={`inline-flex items-center gap-1.5 rounded-[3px] border px-2 py-1 font-mono text-[11px] uppercase tracking-[0.04em] ${status === s ? "border-ink text-ink" : "border-line text-muted hover:text-ink"}`}
+              >
+                <StatusDot status={s} />
+                {s}
+              </button>
+            ))}
+            {status === "ATTENDING" && (
+              <label className="ml-1 inline-flex items-center gap-1.5 font-mono text-[11px] text-muted">
+                +1s
+                <input type="number" min={0} max={20} value={plus} onChange={(e) => setPlus(e.target.value)} className="h-7 w-14 rounded-[3px] border border-line-strong bg-bone px-1.5 text-ink" />
+              </label>
+            )}
+          </div>
+          <div className="mt-2 grid grid-cols-[120px_1fr] gap-2">
+            <input value={actor} onChange={(e) => setActor(e.target.value)} placeholder="Your name" className="h-7 rounded-[3px] border border-line-strong bg-bone px-2 text-[12px]" />
+            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why (e.g. called the guest)" className="h-7 rounded-[3px] border border-line-strong bg-bone px-2 text-[12px]" />
+          </div>
+          <div className="mt-2 flex items-center gap-3">
+            <button type="button" disabled={busy} onClick={save} className="h-7 rounded-[3px] bg-ink px-3 text-[12px] font-medium text-bone disabled:opacity-50">
+              {busy ? "Saving…" : "Save override"}
+            </button>
+            {msg && <span className="text-[11.5px] text-muted">{msg}</span>}
+          </div>
+          <p className="mt-2 text-[11px] leading-snug text-faint">Corrects the agent&apos;s judgement for this guest. If the guest replied, the correction is also saved as labelled eval data.</p>
+        </div>
+      ) : (
+        <p className="text-muted">The window has closed; overrides are only possible while it is open.</p>
+      )}
+      {history.length > 0 && (
+        <ul className="mt-3 border-t border-line">
+          {history.map((o) => (
+            <li key={o.id} className="border-b border-line py-2 text-[12px]">
+              <div className="font-mono text-[10.5px] text-muted">
+                {fmtDateTime(o.created_at)} IST · {o.actor}
+                {o.correction ? " · eval correction" : ""}
+              </div>
+              <div className="mt-0.5 font-mono text-[11.5px] text-ink">
+                {o.from_state.toLowerCase().replace(/_/g, " ")}
+                {o.from_state === "CONFIRMED_YES" ? ` +${o.from_plus_ones}` : ""} → {o.to_state.toLowerCase().replace(/_/g, " ")}
+                {o.to_state === "CONFIRMED_YES" ? ` +${o.to_plus_ones}` : ""}
+              </div>
+              {o.classification && (
+                <div className="font-mono text-[10.5px] text-muted">
+                  disagreed with {o.classification.source}: {o.classification.intent} at {Number(o.classification.confidence).toFixed(2)}
+                </div>
+              )}
+              {o.note && <div className="text-[12px] text-ink">“{o.note}”</div>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function TrailDrawer({ guest, data, onClose, children }: { guest: ActivityGuest; data: Activity; onClose: () => void; children?: React.ReactNode }) {
   const replies = data.inbound.filter((i) => i.guest_id === guest.guest_id).sort((a, b) => (a.received_at ?? "").localeCompare(b.received_at ?? ""));
   const emails = data.outbox.filter((o) => o.guest_id === guest.guest_id).sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? ""));
@@ -913,7 +1014,9 @@ export function Dashboard({ initial, runId }: { initial: Activity; runId: string
         {!invalid && <Harness runId={runId} guests={data.guests} live={open} onDone={refresh} />}
       </main>
       {selected && data.guests.find((g) => g.guest_id === selected) && (
-        <TrailDrawer guest={data.guests.find((g) => g.guest_id === selected)!} data={data} onClose={closeDrawer} />
+        <TrailDrawer guest={data.guests.find((g) => g.guest_id === selected)!} data={data} onClose={closeDrawer}>
+          <OverridePanel key={selected} runId={runId} guest={data.guests.find((g) => g.guest_id === selected)!} data={data} open={open} onDone={refresh} />
+        </TrailDrawer>
       )}
     </div>
   );

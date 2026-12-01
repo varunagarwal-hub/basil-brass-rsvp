@@ -5,6 +5,7 @@ import * as Q from "@/db/queries";
 import type { SeatExplanation } from "@/engine/allocate";
 import { explainSeating, labelReason } from "@/engine/report";
 import { getPauseState } from "./flags";
+import { listOverrides, type OverrideRow } from "./override";
 import type { RunPayload } from "./payload";
 import { loadRunPayload } from "./runs";
 
@@ -81,6 +82,7 @@ export interface Activity {
   logs: { level: string; message: string; at: string | null }[];
   system: { sending_paused: boolean; paused_at: string | null; paused_by: string | null };
   guest_mail_aborted: boolean;
+  overrides: OverrideRow[];
 }
 
 export async function loadActivity(id: string, base: string): Promise<{ status: number; data: Activity | null; message?: string }> {
@@ -89,11 +91,12 @@ export async function loadActivity(id: string, base: string): Promise<{ status: 
   const { payload, status, run } = await loadRunPayload(id, base);
   if (!payload || !run) return { status, data: null, message: `No run with id "${id}".` };
 
-  const [outbox, inbound, logs, pause] = await Promise.all([
+  const [outbox, inbound, logs, pause, overrides] = await Promise.all([
     Q.listOutbox(sql, id),
     Q.listInbound(sql, id),
     Q.listLogs(sql, id, 150),
     getPauseState(sql).catch(() => ({ paused: false, updated_at: null, updated_by: null })),
+    listOverrides(sql, id).catch(() => [] as OverrideRow[]),
   ]);
   const extra = new Map((run.state?.guests ?? []).map((g) => [g.guest_id, g]));
   const seats = new Map(run.state ? explainSeating(run.state).map((e) => [e.guest_id, e]) : []);
@@ -146,6 +149,7 @@ export async function loadActivity(id: string, base: string): Promise<{ status: 
       logs: logs.map((l) => ({ level: String(l.level), message: String(l.message), at: iso(l.created_at) })),
       system: { sending_paused: pause.paused, paused_at: pause.updated_at, paused_by: pause.updated_by },
       guest_mail_aborted: Boolean(run.guest_mail_aborted),
+      overrides,
     },
   };
 }

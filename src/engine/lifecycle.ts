@@ -1,7 +1,7 @@
 // The guest state machine and outreach rules. Pure: every function takes the current
 // state and an explicit time, and returns a new state plus the emails that should go out.
 // The adapters persist the state and deliver the emails through an outbox.
-import { MAX_REMINDERS } from "../config";
+import { MAX_PLUS_ONES, MAX_REMINDERS } from "../config";
 import { subjectFor } from "./subjects";
 import type { Classification, GuestRun, Outbound, OutboundKind, RunState, ValidInput } from "./types";
 
@@ -144,7 +144,7 @@ export function applyReply(state: RunState, guestId: string, c: Classification, 
 
   switch (c.intent) {
     case "OPT_OUT":
-      return { state: replaceGuest(state, { ...g, state: "OPTED_OUT", opted_out: true, confirmed_at: null }), outbound: [], outcome: "opted_out" };
+      return { state: replaceGuest(state, { ...g, state: "OPTED_OUT", opted_out: true, mail_suppressed: true, confirmed_at: null }), outbound: [], outcome: "opted_out" };
 
     case "DECLINED":
       if (g0.state === "CONFIRMED_NO") return { state: replaceGuest(state, g), outbound: [], outcome: "ignored_already_declined" };
@@ -160,6 +160,8 @@ export function applyReply(state: RunState, guestId: string, c: Classification, 
         dietary: c.dietary !== null ? { ...c.dietary } : wasYes ? g0.dietary : {},
         dietary_raw: c.dietary !== null ? c.dietary_raw : wasYes ? g0.dietary_raw : null,
         last_outbound_at: at,
+        // They wrote to us: replies to their own message are allowed again.
+        mail_suppressed: false,
       };
       const s = replaceGuest(state, next);
       const outcome: ReplyOutcome = wasYes ? "updated" : g0.state === "OPTED_OUT" ? "reconsented" : "confirmed";
@@ -177,4 +179,46 @@ export function applyReply(state: RunState, guestId: string, c: Classification, 
       }
       return { state: replaceGuest(state, g), outbound: [], outcome: "ignored_unclear_kept_answer" };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Host override
+
+export interface OverrideInput {
+  to: "CONFIRMED_YES" | "CONFIRMED_NO";
+  /** Only for CONFIRMED_YES; omitted = keep the current value (0 for a new yes). */
+  plus_ones?: number | null;
+}
+
+export type OverrideResult =
+  | { ok: true; state: RunState; before: GuestRun; after: GuestRun; outbound: Outbound[] }
+  | { ok: false; error: "unknown_guest" | "closed" | "no_change" };
+
+/**
+ * The host corrects a judgement before the window closes. Never sends email itself (the
+ * returned outbound is always empty); the normal close still sends a seat confirmation or
+ * waitlist notice — except to anyone who asked not to be emailed and has not written back
+ * since (mail_suppressed), whom an override can count but never contact.
+ *
+ * Seating time for an override to "attending" is the guest's latest reply (the reply the
+ * host is re-reading), or the override time if they never replied.
+ */
+export function applyOverride(state: RunState, guestId: string, o: OverrideInput, at: number): OverrideResult {
+  const g0 = state.guests.find((g) => g.guest_id === guestId);
+  if (!g0) return { ok: false, error: "unknown_guest" };
+  if (state.closed || at >= state.closes_at) return { ok: false, error: "closed" };
+  let next: GuestRun;
+  if (o.to === "CONFIRMED_YES") {
+    const plus = o.plus_ones === undefined || o.plus_ones === null ? (g0.state === "CONFIRMED_YES" ? g0.plus_ones : 0) : Math.max(0, Math.min(MAX_PLUS_ONES, Math.round(o.plus_ones)));
+    next = {
+      ...g0,
+      state: "CONFIRMED_YES",
+      plus_ones: plus,
+      confirmed_at: g0.state === "CONFIRMED_YES" ? g0.confirmed_at : (g0.last_reply_at ?? at),
+    };
+  } else {
+    next = { ...g0, state: "CONFIRMED_NO", confirmed_at: null };
+  }
+  if (next.state === g0.state && next.plus_ones === g0.plus_ones) return { ok: false, error: "no_change" };
+  return { ok: true, state: replaceGuest(state, next), before: g0, after: next, outbound: [] };
 }
