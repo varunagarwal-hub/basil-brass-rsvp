@@ -155,6 +155,11 @@ function any(res: RegExp[], text: string): RegExp | undefined {
   return res.find((r) => r.test(text));
 }
 
+/** The words a pattern actually matched, for a human-readable reason. */
+function hit(re: RegExp, text: string): string {
+  return (text.match(re)?.[0] ?? re.source).trim();
+}
+
 // ---------------------------------------------------------------------------
 // Numbers
 
@@ -300,16 +305,16 @@ export function classifyFallback(text: string): Classification {
   }
 
   const opt = any(OPT_OUT, t);
-  if (opt) return { intent: "OPT_OUT", plus_ones: null, dietary: null, dietary_raw: null, confidence: 0.95, source: "fallback", reason: `opt-out phrase ${opt}` };
+  if (opt) return { intent: "OPT_OUT", plus_ones: null, dietary: null, dietary_raw: null, confidence: 0.95, source: "fallback", reason: `opt-out phrase "${hit(opt, t)}"` };
 
   const dec = any(DECLINED, t);
-  if (dec) return { intent: "DECLINED", plus_ones: null, dietary: null, dietary_raw: null, confidence: 0.9, source: "fallback", reason: `decline phrase ${dec}` };
+  if (dec) return { intent: "DECLINED", plus_ones: null, dietary: null, dietary_raw: null, confidence: 0.9, source: "fallback", reason: `decline phrase "${hit(dec, t)}"` };
 
   const att = any(ATTENDING, t);
   const benignStripped = BENIGN_HEDGE.reduce((s, r) => s.replace(new RegExp(r.source, "g"), " "), t);
   const hedge = any(HEDGE, benignStripped);
   if (hedge) {
-    return { intent: "UNCLEAR", plus_ones: null, dietary: null, dietary_raw: null, confidence: 0.85, source: "fallback", reason: `hedge ${hedge}` };
+    return { intent: "UNCLEAR", plus_ones: null, dietary: null, dietary_raw: null, confidence: 0.85, source: "fallback", reason: `hedge "${hit(hedge, benignStripped)}"${att ? ` outranks "${hit(att, t)}"` : ""}` };
   }
 
   if (att) {
@@ -328,7 +333,7 @@ export function classifyFallback(text: string): Classification {
       dietary_raw: finalDiet.raw,
       confidence: 0.85,
       source: "fallback",
-      reason: `attend phrase ${att}`,
+      reason: `attend phrase "${hit(att, t)}"`,
     };
   }
 

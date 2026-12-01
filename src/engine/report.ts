@@ -1,6 +1,6 @@
 // State → labels, seating, and the exact host report text block. Pure.
 import { HEADCOUNT_FIELD_MODE } from "../config";
-import { allocate } from "./allocate";
+import { allocate, explainAllocation } from "./allocate";
 import { subjectFor } from "./subjects";
 import { DIETARY_TAGS } from "./types";
 import type { DietaryTag, GuestResult, GuestRun, HeadcountMode, Outbound, OutputLabel, ReportResult, RunState } from "./types";
@@ -16,14 +16,40 @@ function cmpStr(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+function seatRequests(state: RunState) {
+  return state.guests
+    .filter((g) => g.state === "CONFIRMED_YES")
+    .map((g) => ({ guest_id: g.guest_id, vip: g.vip, confirmed_at: g.confirmed_at ?? state.closes_at, party: 1 + g.plus_ones }));
+}
+
 export function computeSeating(state: RunState): Map<string, boolean> {
-  const decisions = allocate(
-    state.guests
-      .filter((g) => g.state === "CONFIRMED_YES")
-      .map((g) => ({ guest_id: g.guest_id, vip: g.vip, confirmed_at: g.confirmed_at ?? state.closes_at, party: 1 + g.plus_ones })),
-    state.event.venue_capacity,
-  );
+  const decisions = allocate(seatRequests(state), state.event.venue_capacity);
   return new Map(decisions.map((d) => [d.guest_id, d.seated]));
+}
+
+/** Per-guest seating explanation (for the decision trail). */
+export function explainSeating(state: RunState) {
+  return explainAllocation(seatRequests(state), state.event.venue_capacity);
+}
+
+/** Why a guest carries the label they do, in one sentence. */
+export function labelReason(g: GuestRun): string {
+  switch (g.state) {
+    case "CONFIRMED_YES":
+      return "Confirmed attending; seated or waitlisted by the allocator (below).";
+    case "CONFIRMED_NO":
+      return "Declined.";
+    case "OPTED_OUT":
+      return "Asked not to be emailed again. Reported as DECLINED (the brief defines only four labels).";
+    case "UNCLEAR_FINAL":
+      return "Still unclear after the one clarification. Counted as not attending and reported as DECLINED.";
+    case "CLARIFY_SENT":
+      return g.vip
+        ? "Replied unclearly and did not answer the clarification. Reported as NO_REPLY; as a VIP, escalated to the host at close."
+        : "Replied unclearly and did not answer the clarification. Reported as NO_REPLY.";
+    case "PENDING":
+      return g.vip ? "No reply. Reported as NO_REPLY, not counted; as a VIP, escalated to the host at close." : "No reply. Reported as NO_REPLY and not counted.";
+  }
 }
 
 export function labelFor(g: GuestRun, seated: Map<string, boolean>): OutputLabel {

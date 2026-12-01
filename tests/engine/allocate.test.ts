@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocate, type SeatRequest } from "@/engine/allocate";
+import { allocate, explainAllocation, type SeatRequest } from "@/engine/allocate";
 
 const r = (guest_id: string, party: number, confirmed_at: number, vip = false): SeatRequest => ({ guest_id, party, confirmed_at, vip });
 const seated = (d: ReturnType<typeof allocate>) => d.filter((x) => x.seated).map((x) => x.guest_id);
@@ -61,6 +61,20 @@ describe("allocate", () => {
       expect(used(d)).toBeLessThanOrEqual(cap);
       expect(d).toHaveLength(reqs.length);
     }
+  });
+
+  it("explainAllocation matches allocate() exactly and explains each verdict", () => {
+    const reqs = [r("A", 3, 1), r("B", 4, 2), r("C", 2, 3), r("V", 1, 9, true)];
+    const ex = explainAllocation(reqs, 6);
+    expect(ex.map((e) => [e.guest_id, e.seated])).toEqual(allocate(reqs, 6).map((d) => [d.guest_id, d.seated]));
+    expect(ex[0]).toMatchObject({ guest_id: "V", position: 1, seats_before: 0, seats_after: 1 });
+    expect(ex[0].why).toMatch(/VIP/);
+    const b = ex.find((e) => e.guest_id === "B")!;
+    expect(b).toMatchObject({ seated: false, seats_before: 4, party: 4 });
+    expect(b.why).toBe(
+      "Waitlisted: #3 of 4 in the queue (after VIPs, by time of confirmation); party of 4 needed 4 seats but only 2 of 6 were left. Parties are never split; later, smaller parties may still fit.",
+    );
+    expect(ex.find((e) => e.guest_id === "C")!.why).toBe("Seated: #4 of 4 in the queue (after VIPs, by time of confirmation); party of 2 took seats 5–6 of 6.");
   });
 
   it("is order-independent in its input", () => {

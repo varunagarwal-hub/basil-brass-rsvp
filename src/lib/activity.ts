@@ -2,6 +2,8 @@
 // /api/run/:id/activity endpoint and the server-rendered dashboard page.
 import { db } from "@/db/client";
 import * as Q from "@/db/queries";
+import type { SeatExplanation } from "@/engine/allocate";
+import { explainSeating, labelReason } from "@/engine/report";
 import { getPauseState } from "./flags";
 import type { RunPayload } from "./payload";
 import { loadRunPayload } from "./runs";
@@ -25,6 +27,8 @@ export interface ActivityGuest {
   confirmed_at: string | null;
   last_contacted: string | null;
   replies: number;
+  label_reason: string;
+  seat: SeatExplanation | null;
 }
 
 export interface ActivityOut {
@@ -48,8 +52,21 @@ export interface ActivityIn {
   from: string | null;
   subject: string | null;
   text: string | null;
+  raw: string | null;
   match: string | null;
-  classification: { intent: string; plus_ones: number | null; dietary: Record<string, number> | null; confidence: number; source: string; reason?: string } | null;
+  classification: {
+    intent: string;
+    plus_ones: number | null;
+    dietary: Record<string, number> | null;
+    dietary_raw?: string | null;
+    confidence: number;
+    source: string;
+    reason?: string;
+    fallback_reason?: string;
+    model?: string;
+    gemini_intent?: string;
+    gemini_confidence?: number;
+  } | null;
   outcome: string | null;
   received_at: string | null;
 }
@@ -79,6 +96,7 @@ export async function loadActivity(id: string, base: string): Promise<{ status: 
     getPauseState(sql).catch(() => ({ paused: false, updated_at: null, updated_by: null })),
   ]);
   const extra = new Map((run.state?.guests ?? []).map((g) => [g.guest_id, g]));
+  const seats = new Map(run.state ? explainSeating(run.state).map((e) => [e.guest_id, e]) : []);
 
   return {
     status: 200,
@@ -95,6 +113,8 @@ export async function loadActivity(id: string, base: string): Promise<{ status: 
           confirmed_at: x?.confirmed_at ? new Date(x.confirmed_at).toISOString() : null,
           last_contacted: x?.last_outbound_at ? new Date(x.last_outbound_at).toISOString() : null,
           replies: x?.reply_count ?? 0,
+          label_reason: x ? labelReason(x) : "",
+          seat: seats.get(g.guest_id) ?? null,
         };
       }),
       outbox: outbox.map((o) => ({
@@ -117,6 +137,7 @@ export async function loadActivity(id: string, base: string): Promise<{ status: 
         from: (i.from_addr as string | null) ?? null,
         subject: (i.subject as string | null) ?? null,
         text: ((i.cleaned as string | null) ?? (i.body as string | null)) || null,
+        raw: (i.body as string | null) ?? null,
         match: (i.match_method as string | null) ?? null,
         classification: (i.classification as ActivityIn["classification"]) ?? null,
         outcome: (i.outcome as string | null) ?? null,

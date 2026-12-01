@@ -225,7 +225,7 @@ function ActivityLog({ rows }: { rows: LogRow[] }) {
   );
 }
 
-function GuestTable({ guests, now }: { guests: ActivityGuest[]; now: number }) {
+function GuestTable({ guests, now, onSelect, selected }: { guests: ActivityGuest[]; now: number; onSelect: (id: string) => void; selected: string | null }) {
   const body = useRef<HTMLTableSectionElement>(null);
   const prevStatus = useRef<Map<string, string> | null>(null);
 
@@ -282,7 +282,15 @@ function GuestTable({ guests, now }: { guests: ActivityGuest[]; now: number }) {
         </thead>
         <tbody ref={body}>
           {guests.map((g) => (
-            <tr key={g.guest_id} data-id={g.guest_id} className="border-b border-line align-baseline">
+            <tr
+              key={g.guest_id}
+              data-id={g.guest_id}
+              tabIndex={0}
+              onClick={() => onSelect(g.guest_id)}
+              onKeyDown={(e) => e.key === "Enter" && onSelect(g.guest_id)}
+              aria-label={`Open the decision trail for ${g.guest_id}`}
+              className={`cursor-pointer border-b border-line align-baseline outline-none hover:bg-surface focus-visible:bg-basil-tint ${selected === g.guest_id ? "bg-surface shadow-[inset_2px_0_0_var(--color-basil)]" : ""}`}
+            >
               <td className="py-[7px] pr-3 font-mono text-[12px] text-ink">{g.guest_id}</td>
               <td className="max-w-[200px] py-[7px] pr-3">
                 <div className="flex items-baseline gap-1.5">
@@ -406,6 +414,171 @@ function StatusStrip({ data }: { data: Activity }) {
   );
 }
 
+function Kv({ k, children }: { k: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[92px_1fr] gap-3 py-[3px]">
+      <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted">{k}</span>
+      <span className="min-w-0 text-[12.5px] text-ink">{children}</span>
+    </div>
+  );
+}
+
+function TrailDrawer({ guest, data, onClose, children }: { guest: ActivityGuest; data: Activity; onClose: () => void; children?: React.ReactNode }) {
+  const replies = data.inbound.filter((i) => i.guest_id === guest.guest_id).sort((a, b) => (a.received_at ?? "").localeCompare(b.received_at ?? ""));
+  const emails = data.outbox.filter((o) => o.guest_id === guest.guest_id).sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? ""));
+  const [showRaw, setShowRaw] = useState<number | null>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label={`Decision trail for ${guest.guest_id}`}>
+      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 cursor-default bg-ink/10" />
+      <aside className="relative h-full w-full max-w-[520px] overflow-y-auto border-l border-line bg-bone">
+        <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-line bg-bone px-6 pb-3 pt-5">
+          <div className="min-w-0">
+            <Label>Decision trail</Label>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-[13px] text-ink">{guest.guest_id}</span>
+              <span className="truncate font-serif text-[22px] leading-none">{guest.name || "—"}</span>
+              {guest.vip && <span className="font-mono text-[9px] font-medium tracking-[0.1em] text-brass">VIP</span>}
+            </div>
+            <div className="mt-1 truncate font-mono text-[11px] text-muted">{guest.email}</div>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-[3px] border border-line px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted hover:text-ink">
+            Esc
+          </button>
+        </header>
+
+        <div className="space-y-7 px-6 py-5">
+          <section>
+            <div className="flex items-center gap-3">
+              <Status status={guest.status} />
+              <span className="font-mono text-[10.5px] text-muted">state {guest.state.toLowerCase().replace(/_/g, " ")}</span>
+            </div>
+            <p className="mt-2 text-[12.5px] leading-relaxed text-ink">{guest.label_reason}</p>
+            {guest.seat && (
+              <div className={`mt-3 border-l-2 pl-3 ${guest.seat.seated ? "border-basil" : "border-brass"}`}>
+                <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted">Allocator</div>
+                <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink">{guest.seat.why}</p>
+                <div className="mt-1.5 flex h-[4px] w-full overflow-hidden rounded-full bg-line" aria-hidden>
+                  <div className="h-full bg-noreply" style={{ width: `${Math.min(100, (guest.seat.seats_before / guest.seat.capacity) * 100)}%` }} />
+                  <div
+                    className={`h-full ${guest.seat.seated ? "bg-basil" : "bg-brass/60"}`}
+                    style={{ width: `${Math.min(100 - Math.min(100, (guest.seat.seats_before / guest.seat.capacity) * 100), (guest.seat.party / guest.seat.capacity) * 100)}%` }}
+                  />
+                </div>
+                <div className="mt-1 font-mono text-[10.5px] text-muted">
+                  confirmed {fmtTime(guest.confirmed_at)} IST · party {guest.seat.party} · seats {guest.seat.seats_before}→{guest.seat.seats_after} / {guest.seat.capacity}
+                </div>
+              </div>
+            )}
+          </section>
+
+          <section>
+            <div className="mb-1.5 font-serif text-[17px] leading-none">Replies</div>
+            {replies.length === 0 ? (
+              <p className="text-muted">No replies received.</p>
+            ) : (
+              <ol className="space-y-4">
+                {replies.map((r, idx) => {
+                  const c = r.classification;
+                  return (
+                    <li key={r.id} className="border-t border-line pt-3">
+                      <div className="flex items-baseline justify-between font-mono text-[10.5px] text-muted">
+                        <span>
+                          #{idx + 1} · {fmtDateTime(r.received_at)} IST · {r.source}
+                          {r.match ? ` · matched by ${r.match.replace(/_/g, " ")}` : ""}
+                        </span>
+                        {r.raw && r.raw !== r.text && (
+                          <button type="button" onClick={() => setShowRaw(showRaw === r.id ? null : r.id)} className="underline underline-offset-2 hover:text-ink">
+                            {showRaw === r.id ? "hide original" : "show original"}
+                          </button>
+                        )}
+                      </div>
+                      <blockquote className="mt-1.5 border-l-2 border-line-strong pl-3 text-[13px] text-ink">“{r.text || "(empty)"}”</blockquote>
+                      {showRaw === r.id && <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap bg-surface p-2 font-mono text-[11px] text-muted">{r.raw}</pre>}
+                      {c ? (
+                        <div className="mt-2">
+                          <Kv k="Decided by">
+                            {c.source === "gemini" ? (
+                              <span className="font-mono text-[11.5px]">gemini · {c.model ?? "model"}</span>
+                            ) : (
+                              <span className="font-mono text-[11.5px] text-brass">keyword fallback</span>
+                            )}
+                          </Kv>
+                          {c.source === "fallback" && (
+                            <Kv k="Why fallback">
+                              <span className="font-mono text-[11px]">{c.fallback_reason ?? "—"}</span>
+                              {c.gemini_intent && (
+                                <span className="font-mono text-[11px] text-muted">
+                                  {" "}
+                                  (gemini said {c.gemini_intent} at {c.gemini_confidence?.toFixed(2)})
+                                </span>
+                              )}
+                            </Kv>
+                          )}
+                          <Kv k="Confidence">
+                            <span className="tabular font-mono text-[11.5px]">{c.confidence.toFixed(2)}</span>
+                          </Kv>
+                          <Kv k="Intent">
+                            <span className={`font-mono text-[11.5px] ${INTENT_COLOR[c.intent] ?? ""}`}>{c.intent}</span>
+                          </Kv>
+                          <Kv k="Plus-ones">
+                            <span className="font-mono text-[11.5px]">{c.plus_ones ?? "not stated"}</span>
+                          </Kv>
+                          <Kv k="Dietary">
+                            <span className="font-mono text-[11.5px]">
+                              {c.dietary === null ? "not stated" : Object.keys(c.dietary).length === 0 ? "none" : Object.entries(c.dietary).map(([t, n]) => `${dietLabel(t)} ×${n}`).join(", ")}
+                            </span>
+                          </Kv>
+                          {c.reason && (
+                            <Kv k="Reason">
+                              <span className="text-[12px] text-muted">{c.reason}</span>
+                            </Kv>
+                          )}
+                          <Kv k="Outcome">
+                            <span className="font-mono text-[11.5px]">{(r.outcome ?? "queued").replace(/_/g, " ")}</span>
+                          </Kv>
+                        </div>
+                      ) : (
+                        <p className="mt-2 font-mono text-[11px] text-muted">Not classified ({r.outcome ?? "pending"}).</p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </section>
+
+          <section>
+            <div className="mb-1.5 font-serif text-[17px] leading-none">Emails to this guest</div>
+            {emails.length === 0 ? (
+              <p className="text-muted">None.</p>
+            ) : (
+              <ul className="border-t border-line">
+                {emails.map((o) => (
+                  <li key={o.id} className="grid grid-cols-[60px_1fr_auto] items-baseline gap-3 border-b border-line py-1.5">
+                    <span className="tabular font-mono text-[11px] text-muted">{fmtTime(o.sent_at ?? o.created_at)}</span>
+                    <span className="min-w-0 truncate text-[12.5px]" title={o.error ?? o.subject}>
+                      {o.subject}
+                    </span>
+                    <Chip {...(OUT_CHIP[o.status] ?? { label: o.status, cls: "border-line text-muted" })} title={o.reason ?? undefined} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {children}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
 const PRESETS = ["Yes, count me in — 2 of us, both veg", "maybe, let me check", "Sorry, can't make it", "please stop emailing me", "haan aa raha hoon, +1"];
 
 function Harness({ runId, guests, live, onDone }: { runId: string; guests: ActivityGuest[]; live: boolean; onDone: () => Promise<void> }) {
@@ -502,6 +675,8 @@ export function Dashboard({ initial, runId }: { initial: Activity; runId: string
   const [data, setData] = useState<Activity>(initial);
   const [now, setNow] = useState<number>(() => new Date(initial.now).getTime());
   const [stale, setStale] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const closeDrawer = useCallback(() => setSelected(null), []);
   const run = data.run;
   const open = run.status === "OPEN" && run.mode === "live";
 
@@ -679,7 +854,8 @@ export function Dashboard({ initial, runId }: { initial: Activity; runId: string
                   ))}
                 </div>
               </div>
-              <GuestTable guests={data.guests} now={now} />
+              <GuestTable guests={data.guests} now={now} onSelect={setSelected} selected={selected} />
+              <p className="mt-1.5 font-mono text-[10px] text-faint">Select a guest for the full decision trail.</p>
             </section>
 
             <section className="xl:row-span-2">
@@ -736,6 +912,9 @@ export function Dashboard({ initial, runId }: { initial: Activity; runId: string
 
         {!invalid && <Harness runId={runId} guests={data.guests} live={open} onDone={refresh} />}
       </main>
+      {selected && data.guests.find((g) => g.guest_id === selected) && (
+        <TrailDrawer guest={data.guests.find((g) => g.guest_id === selected)!} data={data} onClose={closeDrawer} />
+      )}
     </div>
   );
 }
