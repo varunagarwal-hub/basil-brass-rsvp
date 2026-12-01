@@ -24,6 +24,29 @@ export interface MailProvider {
   close?(): void;
 }
 
+/**
+ * A pull-based inbound channel (Gmail IMAP). The push channel (Resend webhook) delivers into
+ * the same ingestInbound() pipeline, so both share routing, classification and dedupe.
+ */
+export interface InboundSource {
+  readonly name: string;
+  configured(): boolean;
+  poll(sql: import("@/db/client").Sql, opts?: { force?: boolean; budgetMs?: number }): Promise<PollResult>;
+}
+
+export interface PollResult {
+  channel: string;
+  polled: boolean;
+  fetched: number;
+  ingested: number;
+  duplicates: number;
+  skipped: number;
+  /** Runs that received a routed reply in this poll. */
+  runs: string[];
+  reason?: string;
+  error?: string;
+}
+
 export interface InboundMail {
   /** The channel's own id (resend:<id>, imap:<validity>:<uid>, sim:<uuid>). */
   provider_msg_id: string;

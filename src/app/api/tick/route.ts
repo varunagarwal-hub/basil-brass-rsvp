@@ -2,7 +2,7 @@
 // manual "Run tick now" button. Idempotent, so concurrent or duplicate calls are harmless.
 import { db } from "@/db/client";
 import { json, withBoundary } from "@/lib/http";
-import { tickAll, tickRun } from "@/lib/tick";
+import { pollInbound, tickAll, tickRun } from "@/lib/tick";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,8 +13,10 @@ const handler = withBoundary(async (req: Request) => {
   if (!sql) return json({ ok: false, message: "Database unavailable; nothing to do.", runs: [] }, 200);
   const runId = new URL(req.url).searchParams.get("run");
   if (runId) {
+    // The dashboard polls this every 5s; the IMAP poll inside is throttled to once per 45s.
+    const imap = await pollInbound(sql);
     const r = await tickRun(sql, runId);
-    return json({ ok: true, at: new Date().toISOString(), runs: [r] });
+    return json({ ok: true, at: new Date().toISOString(), imap, runs: [r] });
   }
   return json({ ok: true, ...(await tickAll(sql)) });
 }, 200);

@@ -5,14 +5,26 @@
 import type { Sql } from "@/db/client";
 import * as Q from "@/db/queries";
 import { deliverRun, runsWithPendingOutbox, type DeliverSummary } from "@/email/deliver";
+import { gmailImap } from "@/email/gmail-imap";
+import type { PollResult } from "@/email/provider";
 import { newOwner } from "./http";
 import { processRun, type ProcessSummary } from "./runs";
 
 export interface TickSummary {
   at: string;
+  imap: PollResult | { error: string };
   runs: (ProcessSummary & { delivery?: DeliverSummary; error?: string })[];
   deliveries: DeliverSummary[];
   ms: number;
+}
+
+/** Pull channel: poll Gmail IMAP (throttled to once per 45s across all ticks). Never throws. */
+export async function pollInbound(sql: Sql, opts: { force?: boolean } = {}): Promise<PollResult | { error: string }> {
+  try {
+    return await gmailImap.poll(sql, { budgetMs: 25_000, force: opts.force });
+  } catch (e) {
+    return { error: (e as Error).message.slice(0, 200) };
+  }
 }
 
 export type RunTick = ProcessSummary & { delivery?: DeliverSummary; error?: string };
@@ -37,7 +49,9 @@ export async function tickRun(sql: Sql, runId: string, now = Date.now(), opts: {
 
 export async function tickAll(sql: Sql, now = Date.now(), budgetMs = 240_000): Promise<TickSummary> {
   const started = Date.now();
-  const out: TickSummary = { at: new Date(now).toISOString(), runs: [], deliveries: [], ms: 0 };
+  // 1. Pull replies that reached the Gmail inbox (the webhook pushes the rest).
+  const imap = await pollInbound(sql);
+  const out: TickSummary = { at: new Date(now).toISOString(), imap, runs: [], deliveries: [], ms: 0 };
   const open = await Q.listOpenRunIds(sql, 50);
   for (const id of open) {
     if (Date.now() - started > budgetMs) break;

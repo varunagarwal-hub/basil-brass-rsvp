@@ -103,6 +103,21 @@ async function sending(): Promise<Subsystem> {
   }
 }
 
+async function imapState(): Promise<Subsystem> {
+  if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) return { status: "not_configured", detail: "Gmail credentials not set; only the Resend webhook receives replies" };
+  try {
+    const sql = await timed(db(), 5000);
+    if (!sql) return { status: "not_configured", detail: "no database" };
+    const rows = (await timed(sql.query("SELECT value FROM system_flags WHERE key = 'imap_last_poll'"), 5000)) as { value: Record<string, unknown> }[];
+    const v = rows[0]?.value;
+    if (!v) return { status: "ok", detail: "idle: polls the Gmail inbox only while a live run is open" };
+    if (v.error) return { status: "degraded", detail: `last poll failed: ${String(v.error)} (Resend webhook still receives replies)`, last_poll: v.at };
+    return { status: "ok", detail: `last poll ${String(v.at)}: fetched ${v.fetched ?? 0}, ingested ${v.ingested ?? 0}, duplicates ${v.duplicates ?? 0}`, last_poll: v.at };
+  } catch (e) {
+    return { status: "degraded", detail: (e as Error).message.slice(0, 120) };
+  }
+}
+
 async function budgetState(): Promise<Subsystem> {
   const b = sendBudget();
   try {
@@ -138,15 +153,16 @@ async function budgetState(): Promise<Subsystem> {
 }
 
 export async function healthReport() {
-  const [database_, gemini_, gmail_, resend_, sending_, budget_] = await Promise.all([
+  const [database_, gemini_, gmail_, resend_, sending_, budget_, imap_] = await Promise.all([
     database().catch((e): Subsystem => ({ status: "down", detail: String(e) })),
     gemini().catch((e): Subsystem => ({ status: "degraded", detail: String(e) })),
     gmail().catch((e): Subsystem => ({ status: "down", detail: String(e) })),
     resendInbound().catch((e): Subsystem => ({ status: "degraded", detail: String(e) })),
     sending().catch((e): Subsystem => ({ status: "degraded", detail: String(e) })),
     budgetState().catch((e): Subsystem => ({ status: "degraded", detail: String(e) })),
+    imapState().catch((e): Subsystem => ({ status: "degraded", detail: String(e) })),
   ]);
-  const subsystems = { database: database_, gemini: gemini_, gmail: gmail_, resend_inbound: resend_, sending: sending_, send_budget: budget_ };
+  const subsystems = { database: database_, gemini: gemini_, gmail: gmail_, resend_inbound: resend_, gmail_imap: imap_, sending: sending_, send_budget: budget_ };
   const levels = Object.values(subsystems).map((s) => s.status);
   const overall: Level = database_.status === "down" ? "down" : levels.every((l) => l === "ok") ? "ok" : "degraded";
   return { overall, subsystems };

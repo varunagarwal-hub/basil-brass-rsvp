@@ -150,6 +150,23 @@ describe("auto-reply policy: classify everything, discard only a pure out-of-off
   });
 });
 
+describe("IMAP relevance filter (the polled inbox is a real mailbox)", () => {
+  const rel = { senders: new Set(["guest@acme.co"]), eventIds: new Set(["EV-01"]) };
+  const m = (o: Partial<{ from: string; to: string[]; subject: string; headers: Record<string, string> }>) => ({ from: "x@y.co", to: ["me@gmail.com"], subject: "hello", headers: {}, ...o });
+  it("keeps replies to our messages, guest mail, token mail and [EV] subjects", async () => {
+    const { isRsvpRelated } = await import("@/email/gmail-imap");
+    expect(isRsvpRelated(m({ headers: { "in-reply-to": "<invite.G001.0.abc@rsvp.basil-brass>" } }), rel)).toBe(true);
+    expect(isRsvpRelated(m({ from: "Guest@Acme.co" }), rel)).toBe(true);
+    expect(isRsvpRelated(m({ to: ["r123@abc.resend.app"] }), rel, "abc.resend.app")).toBe(true);
+    expect(isRsvpRelated(m({ subject: "Re: [EV-01] RSVP: Dinner" }), rel)).toBe(true);
+  });
+  it("skips unrelated personal mail", async () => {
+    const { isRsvpRelated } = await import("@/email/gmail-imap");
+    expect(isRsvpRelated(m({ subject: "Your course timetable" }), rel)).toBe(false);
+    expect(isRsvpRelated(m({ subject: "Re: [JIRA-12] bug" }), rel)).toBe(false);
+  });
+});
+
 describe("inbound helpers", () => {
   it("detects auto-replies", () => {
     expect(isAutoReply({ headers: { "auto-submitted": "auto-replied" }, subject: "Re: RSVP" })).toBe(true);
