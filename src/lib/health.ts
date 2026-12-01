@@ -6,6 +6,7 @@ import { Resend } from "resend";
 import { geminiConfigured, geminiHealth, geminiModel } from "@/ai/gemini";
 import { db } from "@/db/client";
 import { ping } from "@/db/queries";
+import { sendBudget } from "./budget";
 import { getPauseState } from "./flags";
 
 export type Level = "ok" | "degraded" | "down" | "not_configured";
@@ -102,15 +103,50 @@ async function sending(): Promise<Subsystem> {
   }
 }
 
+async function budgetState(): Promise<Subsystem> {
+  const b = sendBudget();
+  try {
+    const sql = await timed(db(), 5000);
+    if (!sql) return { status: "not_configured", detail: "no database", limits: b };
+    const rows = (await timed(
+      sql.query(
+        `SELECT count(*)::int AS day,
+                count(*) FILTER (WHERE o.created_at > now() - interval '1 hour')::int AS hour,
+                count(*) FILTER (WHERE o.status = 'throttled')::int AS throttled
+         FROM outbox o
+         WHERE o.created_at > now() - interval '1 day'
+           AND o.kind IN ('invite','reminder','clarify','got_reply','seat_confirm','waitlist')
+           AND o.status IN ('pending','sending','sent','unknown','throttled')`,
+      ),
+      5000,
+    )) as { day: number; hour: number; throttled: number }[];
+    const r = rows[0] ?? { day: 0, hour: 0, throttled: 0 };
+    const used = r.day - r.throttled;
+    const left = Math.max(0, b.globalPerDay - used);
+    return {
+      status: left === 0 ? "degraded" : r.throttled > 0 ? "degraded" : "ok",
+      detail: `${used}/${b.globalPerDay} guest emails used today across all clients (${r.hour} in the last hour); ${r.throttled} throttled in 24h`,
+      limits: b,
+      used_today: used,
+      used_last_hour: r.hour,
+      throttled_24h: r.throttled,
+      remaining_today: left,
+    };
+  } catch (e) {
+    return { status: "degraded", detail: `budget unreadable: ${(e as Error).message.slice(0, 80)}`, limits: b };
+  }
+}
+
 export async function healthReport() {
-  const [database_, gemini_, gmail_, resend_, sending_] = await Promise.all([
+  const [database_, gemini_, gmail_, resend_, sending_, budget_] = await Promise.all([
     database().catch((e): Subsystem => ({ status: "down", detail: String(e) })),
     gemini().catch((e): Subsystem => ({ status: "degraded", detail: String(e) })),
     gmail().catch((e): Subsystem => ({ status: "down", detail: String(e) })),
     resendInbound().catch((e): Subsystem => ({ status: "degraded", detail: String(e) })),
     sending().catch((e): Subsystem => ({ status: "degraded", detail: String(e) })),
+    budgetState().catch((e): Subsystem => ({ status: "degraded", detail: String(e) })),
   ]);
-  const subsystems = { database: database_, gemini: gemini_, gmail: gmail_, resend_inbound: resend_, sending: sending_ };
+  const subsystems = { database: database_, gemini: gemini_, gmail: gmail_, resend_inbound: resend_, sending: sending_, send_budget: budget_ };
   const levels = Object.values(subsystems).map((s) => s.status);
   const overall: Level = database_.status === "down" ? "down" : levels.every((l) => l === "ok") ? "ok" : "degraded";
   return { overall, subsystems };

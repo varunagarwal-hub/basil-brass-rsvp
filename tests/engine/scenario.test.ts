@@ -125,7 +125,26 @@ describe("isReservedAddress", () => {
       expect(isReservedAddress(a), a).toBe(true);
     }
   });
-  it("allows real domains", () => {
-    for (const a of ["a@gmail.com", "a@examples.com", "a@example.co.in", "a@testing.io", "a@mesaschool.co"]) expect(isReservedAddress(a), a).toBe(false);
+  it("never suppresses a real, routable address — including look-alikes", () => {
+    for (const a of [
+      "a@gmail.com",
+      "a@pg27.mesaschool.co",
+      "a@examples.com",
+      "a@myexample.com",
+      "a@example.co.in",
+      "a@example.com.au",
+      "a@example.io",
+      "a@test.com",
+      "a@mail.test.com",
+      "a@testing.io",
+      "a@invalid.com",
+      "a@localhost.com",
+      "a@company.tech",
+      "a@x.example.co",
+      "test@outlook.com",
+      "example@yahoo.co.in",
+    ]) {
+      expect(isReservedAddress(a), a).toBe(false);
+    }
   });
 });

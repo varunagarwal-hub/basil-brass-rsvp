@@ -1,8 +1,8 @@
 // Run orchestration: the glue between transports, the pure engine, the classification
 // stage and persistence. Email delivery (block D) drains the outbox this module fills.
 import { customAlphabet } from "nanoid";
-import { HEADCOUNT_FIELD_MODE, SEND_BUDGET } from "@/config";
-import { applySendBudget } from "./budget";
+import { HEADCOUNT_FIELD_MODE } from "@/config";
+import { applySendBudget, sendBudget } from "./budget";
 import { isReservedAddress } from "@/engine/address";
 import { applyReply, planOutreach, startRun } from "@/engine/lifecycle";
 import { parseWorkbook } from "@/engine/parse";
@@ -217,7 +217,7 @@ async function createLive(input: ValidInput, warnings: Issue[], ctx: Ctx): Promi
     allWarnings.push({
       code: "SEND_BUDGET_THROTTLED",
       severity: "warning",
-      message: `${throttledCount} invitation(s) exceeded the send budget (${SEND_BUDGET.perClientPerHour}/hour, ${SEND_BUDGET.perClientPerDay}/day per client) and were recorded as throttled instead of sent. The run and its report are unaffected.`,
+      message: `${throttledCount} invitation(s) exceeded the send budget (${sendBudget().perClientPerHour}/hour, ${sendBudget().perClientPerDay}/day per client) and were recorded as throttled instead of sent. The run and its report are unaffected.`,
     });
   }
   if (simulatedCount > 0) {

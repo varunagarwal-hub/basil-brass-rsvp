@@ -21,6 +21,16 @@ const row = (kind: string, status: OutboxInsert["status"] = "pending"): OutboxIn
 });
 
 describe("send budget", () => {
+  it("defaults to 200/hour, 400/day per client and 450/day global; env overrides; global never above 480", async () => {
+    const { sendBudget } = await import("@/lib/budget");
+    for (const k of ["SEND_BUDGET_PER_CLIENT_HOUR", "SEND_BUDGET_PER_CLIENT_DAY", "SEND_BUDGET_GLOBAL_DAY"]) delete process.env[k];
+    expect(sendBudget()).toEqual({ perClientPerHour: 200, perClientPerDay: 400, globalPerDay: 450 });
+    process.env.SEND_BUDGET_PER_CLIENT_HOUR = "50";
+    process.env.SEND_BUDGET_GLOBAL_DAY = "9999";
+    process.env.SEND_BUDGET_PER_CLIENT_DAY = "nonsense";
+    expect(sendBudget()).toEqual({ perClientPerHour: 50, perClientPerDay: 400, globalPerDay: 480 });
+    for (const k of ["SEND_BUDGET_PER_CLIENT_HOUR", "SEND_BUDGET_PER_CLIENT_DAY", "SEND_BUDGET_GLOBAL_DAY"]) delete process.env[k];
+  });
   const B = { perClientPerHour: 60, perClientPerDay: 300, globalPerDay: 450 };
   it("remaining is the tightest of the three windows", () => {
     expect(remaining({ clientHour: 0, clientDay: 0, globalDay: 0 }, B)).toBe(60);

@@ -13,10 +13,15 @@ import type { Classification, DietaryCounts, DietaryTag } from "./types";
 export function stripQuoted(text: string): string {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const kept: string[] = [];
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     const t = line.trim();
     if (/^>/.test(t)) break; // quoted block
-    if (/^On\b.{0,200}\bwrote:?$/i.test(t)) break; // Gmail/Apple attribution
+    // Gmail/Apple attribution, which Gmail often wraps over 2–3 lines:
+    // "On Tue, 1 Dec 2026, 2:48 pm Basil & Brass Events, <" / "rsvp@gmail.com> wrote:"
+    const joined = [t, lines[i + 1]?.trim() ?? "", lines[i + 2]?.trim() ?? ""].join(" ");
+    if (/^On\b.{0,240}?\bwrote:?(\s|$)/i.test(joined) && /^On\s+\S/i.test(t)) break;
+    if (/^(Le|Am|El|Il)\b.{0,240}?\b(a écrit|schrieb|escribió|ha scritto)\s*:/i.test(joined)) break;
     if (/^-{2,}\s*(Original|Forwarded) Message\s*-{2,}/i.test(t)) break;
     if (/^_{5,}$/.test(t)) break; // Outlook separator
     if (/^From:\s.+/i.test(t) && kept.length > 0) break; // Outlook header block

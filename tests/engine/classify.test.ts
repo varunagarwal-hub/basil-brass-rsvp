@@ -74,6 +74,16 @@ describe("classifyFallback — real-world replies", () => {
     expect(classifyFallback(text).intent).toBe("DECLINED");
   });
 
+  it("strips Gmail's attribution line when Gmail wraps it over two lines (seen live, 1 Dec)", () => {
+    const text = "Yes, I'll be there, +1, both veg\n\nThank you!\n\nOn Tue, 1 Dec 2026, 2:48 pm Basil & Brass Events, <\nvarun@pg27.mesaschool.co> wrote:\n> You're invited to Gate 1 Spike Dinner. Are you coming?";
+    expect(stripQuoted(text)).toBe("Yes, I'll be there, +1, both veg\n\nThank you!");
+    expect(classifyFallback(text)).toMatchObject({ intent: "ATTENDING", plus_ones: 1, dietary: { VEGETARIAN: 2 } });
+  });
+
+  it("does not treat a sentence that merely starts with 'On' as a quote", () => {
+    expect(stripQuoted("On second thoughts, count me in!\nSee you there")).toBe("On second thoughts, count me in!\nSee you there");
+  });
+
   it("strips Outlook-style headers and mobile signatures", () => {
     expect(stripQuoted("Count me in\nSent from my iPhone\n\nFrom: Basil\nSubject: RSVP")).toBe("Count me in");
   });
