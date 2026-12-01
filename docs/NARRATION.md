@@ -1,4 +1,11 @@
-# Narration — read over `video/out/basil-brass-demo.mp4`
+# Narration — long cut (superseded)
+
+> The submitted video is the 2:30 AI-voiced cut, `video/out/basil-brass-2min-voiced.mp4`; its
+> lines and timestamps are in `docs/NARRATION-2MIN.md`. This file is the earlier script for the
+> 5:55 silent master. The master has since gained a total-seats real run (EV-TOP, `tw5bna484j`)
+> after the dry run, so the timestamps below from 5:05 onwards are about 30 s early.
+
+## Read over `video/out/basil-brass-demo.mp4`
 
 The video is silent, 1280x720, and 5:55 long (recorded 1 Dec 2026 against the live site at
 commit `2849f21`). Read each block while its footage plays. Timestamps are `m:ss` from the

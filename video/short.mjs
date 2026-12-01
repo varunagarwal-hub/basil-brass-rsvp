@@ -4,7 +4,7 @@
 //   out/basil-brass-2min-silent.mp4   same picture, no audio (record your own over it)
 // and writes docs/NARRATION-2MIN.md with the lines and their timestamps.
 //   node --env-file=../.env.local short.mjs [--voice Charon]
-import { existsSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
@@ -23,28 +23,31 @@ const VOICE = voiceArg > 0 ? process.argv[voiceArg + 1] : "Charon";
 const inboxArg = process.argv.indexOf("--inbox");
 const INBOX = inboxArg > 0 ? path.resolve(process.argv[inboxArg + 1]) : null;
 
-// [master start s, master end s, speed, voiceover line, opts?]
+// [segment id, start s, end s (both relative to that segment), speed, voiceover line, opts?]
+//   Times are relative to the recorded segment (out/timeline.json gives each segment's place in
+//   the master), so re-recording one segment never shifts the clips taken from the others.
 //   opts.inbox    picture comes from --inbox <file> (the host's real inbox capture) instead of
 //                 the master; it is scaled to fit 1280x720 and padded, never cropped or
 //                 stretched, and sped up (at most 2x) only as much as the line needs.
 //   opts.caption  a lower-third caption burned into the picture.
 const CLIPS = [
-  [0.5, 4.0, 1, "This is Basil and Brass: an RSVP agent that turns one guest list into an exact headcount, without anyone chasing a single guest."],
-  [6.0, 12.0, 1, "Two hundred and thirty tests pass. But tests only check that the code does what I wrote."],
-  [16.5, 31.5, 1, "So I built an eval: sixty-two real replies, Gemini against plain keywords. Gemini scores ninety-six point eight percent; keywords, eighty-eight point seven. And the eval caught one reply in four silently skipping Gemini, which I fixed."],
-  [44.5, 53.0, 1, "The host drops in one spreadsheet: the guests, the venue's capacity, and the RSVP window."],
-  [55.1, 72.1, 1, "Every guest is invited at once, and anyone who stays quiet gets at most two reminders. This demo run uses placeholder addresses, so no real mail goes out. The real-mail evidence is run K B V P P 7 P 6 W D, and my own inbox, coming up.", { caption: "Demo run: placeholder addresses, no real mail sent  ·  Real-mail evidence: run kbvpp7p6wd + inbox clip" }],
-  [76.0, 100.0, 3, "Guests answer in their own words. Two of us, both veg. Even Hinglish."],
-  [115.1, 127.1, 1, "Gemini reads each reply, with a keyword classifier behind it. VIPs are seated first, parties are never split, and Kabir's party of two goes to the waitlist."],
-  [136.4, 148.4, 1.5, "One switch pauses all outgoing email. Replies are still read, and nothing is lost."],
-  [186.0, 201.0, 2, "A broken file is rejected with every problem listed at once, and no guest is ever emailed."],
-  [228.4, 246.4, 1.4, "Every decision has a trail. Unclear replies get one clarifying question. And here, on real mail, Gemini timed out; the keyword fallback answered instead, and the trail says exactly why."],
-  [261.5, 276.0, 1, "This run went to real inboxes. At close, it checks the inbox one last time, seats everyone, and sends the host one exact headcount with dietary needs. A VIP who never replied is escalated, and the caterer is never emailed."],
-  [0, 0, 1, "And this is my real inbox. The invitation. My reply, in my own words. The clarifying question it sent back. And the final headcount, landing with the host.", { inbox: true }],
-  [285.5, 294.0, 1, "This VIP replied last, and was still seated first."],
-  [339.0, 347.0, 1, "Every part of the system reports its own health, so nothing ever fails silently."],
-  [351.0, 355.4, 1, "It's live, and the code is public. Thank you."],
+  ["01-title", 0.5, 4.0, 1, "This is Basil and Brass: an RSVP agent that turns one guest list into an exact headcount, without anyone chasing a single guest."],
+  ["02-tests-and-eval", 1.5, 7.5, 1, "Two hundred and thirty tests pass. But tests only check that the code does what I wrote."],
+  ["02-tests-and-eval", 12.0, 27.0, 1, "So I built an eval: sixty-two real replies, Gemini against plain keywords. Gemini scores ninety-six point eight percent; keywords, eighty-eight point seven. And the eval caught one reply in four silently skipping Gemini, which I fixed."],
+  ["03-upload-and-live", 1.4, 9.9, 1, "The host drops in one spreadsheet: the guests, the venue's capacity, and the RSVP window."],
+  ["03-upload-and-live", 12.0, 29.0, 1, "Every guest is invited at once, and anyone who stays quiet gets at most two reminders. This demo run uses placeholder addresses, so no real mail goes out. The real-mail runs are named on screen, and my own inbox is coming up.", { caption: "Demo run: placeholder addresses, no real mail sent  ·  Real-mail evidence: runs tw5bna484j and kbvpp7p6wd + inbox clip" }],
+  ["03-upload-and-live", 32.9, 56.9, 3, "Guests answer in their own words. Two of us, both veg. Even Hinglish."],
+  ["03-upload-and-live", 72.0, 84.0, 1, "Gemini reads each reply, with a keyword classifier behind it. VIPs are seated first, parties are never split, and Kabir's party of two goes to the waitlist."],
+  ["04-killswitch", 4.0, 16.0, 1.5, "One switch pauses all outgoing email. Replies are still read, and nothing is lost."],
+  ["05-invalid", 2.8, 17.8, 2, "A broken file is rejected with every problem listed at once, and no guest is ever emailed."],
+  ["06-fallback-trail", 6.0, 24.0, 1.4, "Every decision has a trail. Unclear replies get one clarifying question. And here, on real mail, Gemini timed out; the keyword fallback answered instead, and the trail says exactly why."],
+  ["07b-top-run", 0.5, 28.5, 1.2, "This run went to real Gmail inboxes. Each quiet guest got exactly two reminders. At close, the host gets one exact headcount. The third field is total seats per party, so Yash and his two guests count as three. The VIP who never replied is escalated separately, and the caterer is never emailed."],
+  ["08-inbox-slot", 0.5, 29.5, 1, "And this is my real inbox. The invitation. My reply, in my own words. The clarifying question it sent back. And at close, the final headcount in total seats, and the VIP escalation.", { inbox: true }],
+  ["07-real-run", 24.5, 33.0, 1, "In another real run, this VIP replied last, and was still seated first."],
+  ["09-health", 3.1, 11.1, 1, "Every part of the system reports its own health, so nothing ever fails silently."],
+  ["10-end", 0.4, 4.8, 1, "It's live, and the code is public. Thank you."],
 ];
+const SEG_START = Object.fromEntries(JSON.parse(readFileSync(path.join(OUT, "timeline.json"), "utf8")).segments.map((x) => [x.id, x.start]));
 
 const W = 1280;
 const H = 720;
@@ -61,7 +64,6 @@ const run = (args) => {
 if (!existsSync(MASTER)) throw new Error("build the full cut first: npm run assemble");
 if (INBOX && !existsSync(INBOX)) throw new Error(`inbox clip not found: ${INBOX}`);
 // Without --inbox the master's 30 s inbox slate stands in, so the timing can be checked.
-const SLATE = [306.6, 335.4];
 
 // 1. Voiceover lines (cached per voice).
 const voDir = path.join(OUT, "vo", VOICE);
@@ -70,11 +72,11 @@ const lines = [];
 for (let i = 0; i < CLIPS.length; i++) {
   // Cached by the line's text, so adding or reordering lines never reuses the wrong audio.
   const key = createHash("sha1").update(`${VOICE}
-${CLIPS[i][3]}`).digest("hex").slice(0, 12);
+${CLIPS[i][4]}`).digest("hex").slice(0, 12);
   const wav = path.join(voDir, `${key}.wav`);
   if (!existsSync(wav)) {
     process.stdout.write(`voice ${i + 1}/${CLIPS.length} … `);
-    await tts(CLIPS[i][3], wav, VOICE); // no style prompt: the TTS model reads it aloud
+    await tts(CLIPS[i][4], wav, VOICE); // no style prompt: the TTS model reads it aloud
     console.log("ok");
   }
   // Clean each line: trim the model's leading/trailing silence, then short fades so no line
@@ -102,15 +104,14 @@ const inputs = [];
 const vf = [];
 const timeline = [];
 let t = 0;
-CLIPS.forEach(([a0, b0, speed0, text, opts = {}], i) => {
+CLIPS.forEach(([seg, a0, b0, speed0, text, opts = {}], i) => {
   const need = LEAD + lines[i].len + TAIL;
-  let [a, b, speed, src] = [a0, b0, speed0, MASTER];
+  if (!(seg in SEG_START)) throw new Error(`segment ${seg} is not in out/timeline.json`);
+  let [a, b, speed, src] = [SEG_START[seg] + a0, SEG_START[seg] + b0, speed0, MASTER];
   if (opts.inbox && INBOX) {
     // The whole capture, sped up only as much as the line needs (never past 2x).
     [a, b, src] = [0, dur(INBOX), INBOX];
     speed = Math.min(2, Math.max(1, (b - a) / (need + 1.0)));
-  } else if (opts.inbox) {
-    [a, b] = SLATE;
   }
   const visual = (b - a) / speed;
   const d = frames(Math.max(Math.min(visual, need + 1.2), need));

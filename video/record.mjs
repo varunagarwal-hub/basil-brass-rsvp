@@ -21,6 +21,7 @@ const H = 720;
 // Real runs shown in the footage (from the live dry runs).
 const DRY_RUN = "kbvpp7p6wd"; // outside domains, IMAP reply, VIP priority, waitlist
 const CLARIFY_RUN = "9ka72jq66n"; // Gemini timeout -> keyword fallback on real mail
+const TOP_RUN = "tw5bna484j"; // real mail, closed in total-seats mode: two reminders, VIP escalation
 
 // ---------------------------------------------------------------------------
 // Inputs
@@ -372,6 +373,31 @@ const segments = [
         await m.hold(5000);
         await page.keyboard.press("Escape");
         await m.hold(1500);
+      };
+    },
+  },
+  {
+    id: "07b-top-run",
+    run: async (page, m) => {
+      await page.goto(`${APP}/run/${TOP_RUN}`, { waitUntil: "networkidle" });
+      return async () => {
+        await m.hold(2000);
+        // The emailed report, in total seats: Yash and two guests = 3.
+        await m.moveTo(page.locator("figure.receipt"), { dy: 40 });
+        await m.hold(4500);
+        await m.moveTo(page.getByText(/^total seats$/i).first(), { dx: -10 });
+        await m.hold(2500);
+        // Quiet guests: exactly two reminders each.
+        await m.moveTo(page.locator('tr[data-id="G001"]'), { dx: 330 });
+        await m.hold(2500);
+        await m.moveTo(page.locator('tr[data-id="G002"]'), { dx: 330 });
+        await m.hold(2000);
+        // The emails: the VIP escalation and the final headcount, both to the host.
+        await m.scrollTo(page.getByRole("heading", { name: "Email activity" }), 90, 900);
+        await m.moveTo(page.getByText("ESCALATION [G001]").first(), { dx: 40 });
+        await m.hold(4500);
+        await m.moveTo(page.getByText("Final headcount").first(), { dx: 40 });
+        await m.hold(4000);
       };
     },
   },
