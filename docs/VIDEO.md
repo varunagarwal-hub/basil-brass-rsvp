@@ -35,9 +35,11 @@ Lead with this: it is the most honest story in the build.
   ```powershell
   npm run eval
   ```
-- **Point at:** `Intent accuracy 98.3% vs 88.1%`, `Fell back to keywords 1/59`, the confusion
-  matrices, and the line *"What the LLM buys: fixes 7 intents the keywords get wrong; breaks
-  1."* Mention the misses list names each case.
+- **Point at:** `Intent accuracy 96.8% vs 88.7%`, `Fell back to keywords 4/62`, the confusion
+  matrices, and the line *"What the LLM buys: fixes 6 intents the keywords get wrong; breaks
+  1."* (current `evals/results.json`, 62 cases, 1 Dec 11:49 UTC; the 98.3% vs 88.1% figure was
+  an earlier 59-case run.) A fresh `npm run eval` calls Gemini live, so it can differ by a
+  case or two between runs. Mention the misses list names each case.
 - **Then show** the status strip on any dashboard: `CLASSIFIER gemini N · fallback M` — the
   fallback can never again be silent.
 

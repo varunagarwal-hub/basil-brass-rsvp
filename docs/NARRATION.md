@@ -28,7 +28,8 @@ The inbox clip replaces the 30-second slate at 5:06; nothing after it moves.
 > and through a keyword classifier, side by side.
 
 **0:20 — cursor on Intent accuracy**
-> Gemini gets the intent right about ninety-seven percent of the time. Keywords alone, eighty-nine.
+> Gemini gets the intent right ninety-six point eight percent of the time. Keywords alone,
+> eighty-eight point seven.
 
 **0:26 — cursor on "Fell back to keywords"**
 > This is the line I mean. The eval passed its gate, but a quarter of replies had fallen

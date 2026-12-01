@@ -5,6 +5,7 @@
 // and writes docs/NARRATION-2MIN.md with the lines and their timestamps.
 //   node --env-file=../.env.local short.mjs [--voice Charon]
 import { existsSync, renameSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -19,21 +20,27 @@ const OUT = path.join(HERE, "out");
 const MASTER = path.join(OUT, "basil-brass-demo.mp4");
 const voiceArg = process.argv.indexOf("--voice");
 const VOICE = voiceArg > 0 ? process.argv[voiceArg + 1] : "Charon";
-const STYLE = "Read this as a calm, confident product demo narrator: warm, clear, unhurried, natural pauses between sentences.";
+const inboxArg = process.argv.indexOf("--inbox");
+const INBOX = inboxArg > 0 ? path.resolve(process.argv[inboxArg + 1]) : null;
 
-// [master start s, master end s, speed, voiceover line]
+// [master start s, master end s, speed, voiceover line, opts?]
+//   opts.inbox    picture comes from --inbox <file> (the host's real inbox capture) instead of
+//                 the master; it is scaled to fit 1280x720 and padded, never cropped or
+//                 stretched, and sped up (at most 2x) only as much as the line needs.
+//   opts.caption  a lower-third caption burned into the picture.
 const CLIPS = [
   [0.5, 4.0, 1, "This is Basil and Brass: an RSVP agent that turns one guest list into an exact headcount, without anyone chasing a single guest."],
   [6.0, 12.0, 1, "Two hundred and thirty tests pass. But tests only check that the code does what I wrote."],
-  [16.5, 31.5, 1, "So I built an eval: sixty-two real replies, Gemini against plain keywords. Gemini scores ninety-seven percent, keywords eighty-nine. And the eval caught one reply in four silently skipping Gemini, which I fixed."],
+  [16.5, 31.5, 1, "So I built an eval: sixty-two real replies, Gemini against plain keywords. Gemini scores ninety-six point eight percent; keywords, eighty-eight point seven. And the eval caught one reply in four silently skipping Gemini, which I fixed."],
   [44.5, 53.0, 1, "The host drops in one spreadsheet: the guests, the venue's capacity, and the RSVP window."],
-  [55.1, 70.1, 1.4, "Every guest is invited at once, and anyone who stays quiet gets at most two reminders."],
+  [55.1, 72.1, 1, "Every guest is invited at once, and anyone who stays quiet gets at most two reminders. This demo run uses placeholder addresses, so no real mail goes out. The real-mail evidence is run K B V P P 7 P 6 W D, and my own inbox, coming up.", { caption: "Demo run: placeholder addresses, no real mail sent  ·  Real-mail evidence: run kbvpp7p6wd + inbox clip" }],
   [76.0, 100.0, 3, "Guests answer in their own words. Two of us, both veg. Even Hinglish."],
   [115.1, 127.1, 1, "Gemini reads each reply, with a keyword classifier behind it. VIPs are seated first, parties are never split, and Kabir's party of two goes to the waitlist."],
   [136.4, 148.4, 1.5, "One switch pauses all outgoing email. Replies are still read, and nothing is lost."],
   [186.0, 201.0, 2, "A broken file is rejected with every problem listed at once, and no guest is ever emailed."],
   [228.4, 246.4, 1.4, "Every decision has a trail. Unclear replies get one clarifying question. And here, on real mail, Gemini timed out; the keyword fallback answered instead, and the trail says exactly why."],
   [261.5, 276.0, 1, "This run went to real inboxes. At close, it checks the inbox one last time, seats everyone, and sends the host one exact headcount with dietary needs. A VIP who never replied is escalated, and the caterer is never emailed."],
+  [0, 0, 1, "And this is my real inbox. The invitation. My reply, in my own words. The clarifying question it sent back. And the final headcount, landing with the host.", { inbox: true }],
   [285.5, 294.0, 1, "This VIP replied last, and was still seated first."],
   [339.0, 347.0, 1, "Every part of the system reports its own health, so nothing ever fails silently."],
   [351.0, 355.4, 1, "It's live, and the code is public. Thank you."],
@@ -47,18 +54,24 @@ const TAIL = 0.35; // breath after each line
 
 const dur = (f) => Number(spawnSync(FFPROBE, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { encoding: "utf8" }).stdout.trim());
 const run = (args) => {
-  const r = spawnSync(FFMPEG, ["-y", "-v", "error", ...args], { stdio: "inherit" });
+  const r = spawnSync(FFMPEG, ["-y", "-v", "error", ...args], { stdio: "inherit", cwd: HERE });
   if (r.status !== 0) throw new Error("ffmpeg failed");
 };
 
 if (!existsSync(MASTER)) throw new Error("build the full cut first: npm run assemble");
+if (INBOX && !existsSync(INBOX)) throw new Error(`inbox clip not found: ${INBOX}`);
+// Without --inbox the master's 30 s inbox slate stands in, so the timing can be checked.
+const SLATE = [306.6, 335.4];
 
 // 1. Voiceover lines (cached per voice).
 const voDir = path.join(OUT, "vo", VOICE);
 spawnSync("node", ["-e", `require("fs").mkdirSync(${JSON.stringify(voDir)},{recursive:true})`]);
 const lines = [];
 for (let i = 0; i < CLIPS.length; i++) {
-  const wav = path.join(voDir, `${String(i + 1).padStart(2, "0")}.wav`);
+  // Cached by the line's text, so adding or reordering lines never reuses the wrong audio.
+  const key = createHash("sha1").update(`${VOICE}
+${CLIPS[i][3]}`).digest("hex").slice(0, 12);
+  const wav = path.join(voDir, `${key}.wav`);
   if (!existsSync(wav)) {
     process.stdout.write(`voice ${i + 1}/${CLIPS.length} … `);
     await tts(CLIPS[i][3], wav, VOICE); // no style prompt: the TTS model reads it aloud
@@ -89,13 +102,29 @@ const inputs = [];
 const vf = [];
 const timeline = [];
 let t = 0;
-CLIPS.forEach(([a, b, speed, text], i) => {
-  const visual = (b - a) / speed;
+CLIPS.forEach(([a0, b0, speed0, text, opts = {}], i) => {
   const need = LEAD + lines[i].len + TAIL;
+  let [a, b, speed, src] = [a0, b0, speed0, MASTER];
+  if (opts.inbox && INBOX) {
+    // The whole capture, sped up only as much as the line needs (never past 2x).
+    [a, b, src] = [0, dur(INBOX), INBOX];
+    speed = Math.min(2, Math.max(1, (b - a) / (need + 1.0)));
+  } else if (opts.inbox) {
+    [a, b] = SLATE;
+  }
+  const visual = (b - a) / speed;
   const d = frames(Math.max(Math.min(visual, need + 1.2), need));
-  inputs.push("-ss", a.toFixed(3), "-t", (b - a).toFixed(3), "-i", MASTER);
+  inputs.push("-ss", a.toFixed(3), "-t", (b - a).toFixed(3), "-i", src);
+  let caption = "";
+  if (opts.caption) {
+    const f = path.join(OUT, `caption-${i}.txt`);
+    writeFileSync(f, opts.caption);
+    caption =
+      `,drawbox=x=0:y=ih-58:w=iw:h=58:color=0x1A1D1A@0.82:t=fill,` +
+      `drawtext=fontfile=out/caption.ttf:textfile=out/caption-${i}.txt:fontcolor=0xFAF8F4:fontsize=21:x=(w-text_w)/2:y=h-40`;
+  }
   vf.push(
-    `[${i}:v]setpts=(PTS-STARTPTS)/${speed},fps=${FPS},scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=0xFAF8F4,setsar=1,` +
+    `[${i}:v]setpts=(PTS-STARTPTS)/${speed},fps=${FPS},scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=0xFAF8F4,setsar=1${caption},` +
       `tpad=stop_mode=clone:stop_duration=${Math.max(0, d - visual + 0.2).toFixed(3)},trim=end_frame=${Math.round(d * FPS)},setpts=PTS-STARTPTS,format=yuv420p[v${i}]`,
   );
   timeline.push({ i, start: t, end: t + d, text });
@@ -123,8 +152,8 @@ const meas = spawnSync(FFMPEG, ["-hide_banner", "-i", voiceRaw, "-af", "loudnorm
 const m = JSON.parse(meas.stderr.slice(meas.stderr.lastIndexOf("{"), meas.stderr.lastIndexOf("}") + 1));
 const loud = `loudnorm=I=-16:TP=-1.5:LRA=11:linear=true:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}`;
 
-const voiced = path.join(OUT, "basil-brass-2min-voiced.mp4");
-const silent = path.join(OUT, "basil-brass-2min-silent.mp4");
+const voiced = path.join(OUT, INBOX ? "basil-brass-2min-voiced.mp4" : "basil-brass-2min-voiced-slate.mp4");
+const silent = path.join(OUT, INBOX ? "basil-brass-2min-silent.mp4" : "basil-brass-2min-silent-slate.mp4");
 console.log(`building ${total.toFixed(2)}s cut …`);
 run([
   ...inputs.slice(0, n * 6), // the n video inputs (6 args each), not the voice lines
