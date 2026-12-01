@@ -6,6 +6,8 @@ export interface OutgoingMail {
   subject: string;
   text: string;
   replyTo?: string | null;
+  /** RFC 2369 List-Unsubscribe value, e.g. <mailto:token@inbound?subject=STOP&body=STOP>. */
+  listUnsubscribe?: string | null;
   /** Our own RFC 5322 Message-ID, stored so replies can be matched via In-Reply-To. */
   messageId: string;
   inReplyTo?: string | null;

@@ -15,6 +15,9 @@ let provider: MailProvider = new GmailProvider();
 
 export const GUEST_MAIL_KINDS = ["invite", "reminder", "clarify", "got_reply", "seat_confirm", "waitlist"];
 
+/** Sending pace: batches of 5 guest emails, 2s apart; ~200s of sending per call at most. */
+export const PACE = { batch: 5, pauseMs: 2000, budgetMs: 200_000 };
+
 /** Tests swap in a fake provider. */
 export function setMailProvider(p: MailProvider) {
   provider = p;
@@ -31,6 +34,8 @@ export interface DeliverSummary {
   capped: number;
   unknown: number;
   paused?: boolean;
+  /** Left queued for the next tick because this call's time budget ran out. */
+  deferred?: number;
   skipped?: string;
 }
 
@@ -71,7 +76,11 @@ async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-export async function deliverRun(sql: Sql, runId: string, opts: { limit?: number; concurrency?: number } = {}): Promise<DeliverSummary> {
+export async function deliverRun(
+  sql: Sql,
+  runId: string,
+  opts: { limit?: number; batchSize?: number; pauseMs?: number; budgetMs?: number } = {},
+): Promise<DeliverSummary> {
   const s: DeliverSummary = { run_id: runId, sent: 0, failed: 0, retry: 0, capped: 0, unknown: 0 };
 
   // At-most-once: rows abandoned mid-send are never retried.
@@ -87,7 +96,8 @@ export async function deliverRun(sql: Sql, runId: string, opts: { limit?: number
 
   const pending = (await sql.query(
     `SELECT id, run_id, key, kind, guest_id, to_addr, subject, attempts FROM outbox
-     WHERE run_id = $1 AND status = 'pending' ORDER BY created_at ASC, id ASC LIMIT $2`,
+     WHERE run_id = $1 AND status = 'pending'
+     ORDER BY CASE WHEN kind IN ('final', 'escalation', 'reject') THEN 0 ELSE 1 END, created_at ASC, id ASC LIMIT $2`,
     [runId, opts.limit ?? 200],
   )) as OutboxRow[];
   if (pending.length === 0) return s;
@@ -150,6 +160,7 @@ export async function deliverRun(sql: Sql, runId: string, opts: { limit?: number
           subject: row.subject,
           text: body,
           replyTo: isGuestMail && token && inboundDomain ? `${token}@${inboundDomain}` : null,
+          listUnsubscribe: isGuestMail && token && inboundDomain ? `<mailto:${token}@${inboundDomain}?subject=STOP&body=STOP>` : null,
           messageId,
         }),
         25_000,
@@ -168,9 +179,26 @@ export async function deliverRun(sql: Sql, runId: string, opts: { limit?: number
   };
 
   // Small concurrency; one guest failing never aborts the batch.
-  const conc = Math.max(1, opts.concurrency ?? 3);
-  for (let i = 0; i < pending.length; i += conc) {
-    await Promise.all(pending.slice(i, i + conc).map((r) => work(r).catch((e) => console.error("[deliver] row", r.id, e))));
+  // Deliverability: a fresh account firing dozens of messages at once to unknown recipients
+  // is what gets throttled or spam-foldered. Host emails go first; guest emails go out one at
+  // a time in batches of PACE.batch with a pause between batches, over one SMTP connection.
+  // Anything not sent within the time budget stays queued for the next tick.
+  const started = Date.now();
+  const batch = Math.max(1, opts.batchSize ?? PACE.batch);
+  const pause = opts.pauseMs ?? PACE.pauseMs;
+  const budgetMs = opts.budgetMs ?? PACE.budgetMs;
+  let sinceLastPause = 0;
+  for (const r of pending) {
+    if (Date.now() - started > budgetMs) {
+      s.deferred = (s.deferred ?? 0) + 1;
+      continue;
+    }
+    if (GUEST_MAIL_KINDS.includes(r.kind) && sinceLastPause >= batch) {
+      await new Promise((res) => setTimeout(res, pause));
+      sinceLastPause = 0;
+    }
+    await work(r).catch((e) => console.error("[deliver] row", r.id, e));
+    if (GUEST_MAIL_KINDS.includes(r.kind)) sinceLastPause++;
   }
   if (s.sent + s.failed > 0) {
     await Q.qLog(sql, runId, [{ level: "info", message: `Delivered ${s.sent} email(s)${s.failed ? `, ${s.failed} failed` : ""}${s.retry ? `, ${s.retry} to retry` : ""}` }]);

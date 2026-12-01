@@ -17,7 +17,8 @@ export class GmailProvider implements MailProvider {
         port: 465,
         secure: true,
         pool: true,
-        maxConnections: 3,
+        // One connection, one consistent sender: steady, unremarkable traffic.
+        maxConnections: 1,
         auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD },
         connectionTimeout: 10_000,
         greetingTimeout: 10_000,
@@ -37,7 +38,8 @@ export class GmailProvider implements MailProvider {
       messageId: m.messageId,
       inReplyTo: m.inReplyTo ?? undefined,
       references: m.inReplyTo ?? undefined,
-      headers: { "X-Basil-Brass": "rsvp-agent" },
+      // Plain text only, no tracking pixels or rewritten links.
+      headers: { "X-Basil-Brass": "rsvp-agent", ...(m.listUnsubscribe ? { "List-Unsubscribe": m.listUnsubscribe } : {}) },
     });
     return { messageId: m.messageId, accepted: (info.accepted ?? []).length > 0, response: info.response };
   }
