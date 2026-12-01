@@ -23,27 +23,27 @@ const STYLE = "Read this as a calm, confident product demo narrator: warm, clear
 
 // [master start s, master end s, speed, voiceover line]
 const CLIPS = [
-  [0.5, 4.0, 1, "This is Basil and Brass: an agent that gets an event's headcount right, without anyone chasing a single guest."],
-  [6.5, 11.0, 1, "Two hundred and thirty tests pass. But tests only check that the code does what I wrote."],
-  [19.0, 30.0, 1, "So I built an eval: sixty-two real replies, Gemini against plain keywords. Gemini gets ninety-seven percent right; keywords, eighty-nine. The very first run caught one reply in four silently falling back, so I fixed it."],
-  [48.0, 57.0, 1.6, "The host drops in one spreadsheet: the guest list, and the event."],
-  [57.0, 65.0, 1, "Every guest is invited straight away. The dashboard tracks the headcount, seats against capacity, and the time left."],
-  [73.0, 84.0, 2.2, "Guests answer in their own words, even in Hinglish."],
-  [118.0, 129.0, 1, "Gemini reads every reply. VIPs are seated first, parties are never split, and anyone who doesn't fit is told they're on the waitlist."],
-  [138.0, 147.0, 1.3, "One switch pauses all outgoing email. Replies are still read, and nothing is lost."],
-  [192.0, 203.0, 1.2, "A broken file is rejected, with every problem listed at once, and no guest is ever emailed. The type system and the database both guarantee it."],
-  [237.0, 250.0, 1, "On real mail, Gemini once timed out. The keyword fallback answered instead, and the decision trail shows exactly why."],
-  [265.0, 274.0, 1, "This run went to real Gmail and Outlook inboxes. When the window closes, the host gets one exact headcount, and the caterer is never contacted."],
-  [290.0, 298.0, 1, "This VIP replied last, and was still seated first."],
-  [339.0, 347.0, 1, "Every part of the system reports its own health, so nothing ever degrades silently."],
-  [353.0, 357.5, 1, "It's live, and the code is public. Thank you."],
+  [0.5, 4.0, 1, "This is Basil and Brass: an RSVP agent that turns one guest list into an exact headcount, without anyone chasing a single guest."],
+  [6.0, 12.0, 1, "Two hundred and thirty tests pass. But tests only check that the code does what I wrote."],
+  [16.5, 31.5, 1, "So I built an eval: sixty-two real replies, Gemini against plain keywords. Gemini scores ninety-seven percent, keywords eighty-nine. And the eval caught one reply in four silently skipping Gemini, which I fixed."],
+  [44.5, 53.0, 1, "The host drops in one spreadsheet: the guests, the venue's capacity, and the RSVP window."],
+  [55.1, 70.1, 1.4, "Every guest is invited at once, and anyone who stays quiet gets at most two reminders."],
+  [76.0, 100.0, 3, "Guests answer in their own words. Two of us, both veg. Even Hinglish."],
+  [115.1, 127.1, 1, "Gemini reads each reply, with a keyword classifier behind it. VIPs are seated first, parties are never split, and Kabir's party of two goes to the waitlist."],
+  [136.4, 148.4, 1.5, "One switch pauses all outgoing email. Replies are still read, and nothing is lost."],
+  [186.0, 201.0, 2, "A broken file is rejected with every problem listed at once, and no guest is ever emailed."],
+  [228.4, 246.4, 1.4, "Every decision has a trail. Unclear replies get one clarifying question. And here, on real mail, Gemini timed out; the keyword fallback answered instead, and the trail says exactly why."],
+  [261.5, 276.0, 1, "This run went to real inboxes. At close, it checks the inbox one last time, seats everyone, and sends the host one exact headcount with dietary needs. A VIP who never replied is escalated, and the caterer is never emailed."],
+  [285.5, 294.0, 1, "This VIP replied last, and was still seated first."],
+  [339.0, 347.0, 1, "Every part of the system reports its own health, so nothing ever fails silently."],
+  [351.0, 355.4, 1, "It's live, and the code is public. Thank you."],
 ];
 
 const W = 1280;
 const H = 720;
 const FPS = 30;
 const LEAD = 0.25; // silence before each line
-const TAIL = 0.45; // breath after each line
+const TAIL = 0.35; // breath after each line
 
 const dur = (f) => Number(spawnSync(FFPROBE, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { encoding: "utf8" }).stdout.trim());
 const run = (args) => {
