@@ -13,7 +13,8 @@
     "fixtures": "tsx scripts/generate-fixtures.ts",
     "typecheck": "tsc --noEmit",
     "test:db": "node --env-file=.env.local scripts/test-db.mjs",
-    "cleanup": "node --env-file=.env.local --import tsx scripts/cleanup.ts"
+    "cleanup": "node --env-file=.env.local --import tsx scripts/cleanup.ts",
+    "eval": "node --env-file-if-exists=.env.local --import tsx scripts/eval.ts"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",

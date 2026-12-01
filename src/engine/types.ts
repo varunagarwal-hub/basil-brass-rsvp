@@ -43,6 +43,15 @@ export interface Classification {
   source: "gemini" | "fallback";
   /** Short human-readable reason, for the dashboard timeline. */
   reason?: string;
+  /** When source is "fallback" but Gemini was tried: why it was not used. */
+  fallback_reason?: string;
+  /** Gemini model id, when Gemini decided. */
+  model?: string;
+  /** Which Gemini request shape the API accepted (see src/ai/gemini.ts). */
+  request_variant?: string;
+  /** What Gemini said when its answer was discarded (low confidence / safety rule). */
+  gemini_intent?: Intent;
+  gemini_confidence?: number;
 }
 
 // ---------------------------------------------------------------------------

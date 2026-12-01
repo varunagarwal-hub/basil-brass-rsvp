@@ -1,0 +1,1194 @@
+{
+  "at": "2026-12-01T05:07:33.718Z",
+  "model": null,
+  "threshold": 0.9,
+  "counts": {
+    "total": 59,
+    "labelled": 59,
+    "corrections": 0
+  },
+  "production": null,
+  "fallback": {
+    "n": 59,
+    "intent_accuracy": 0.8813559322033898,
+    "per_intent": {
+      "ATTENDING": {
+        "n": 27,
+        "recall": 0.8888888888888888,
+        "precision": 0.9230769230769231
+      },
+      "DECLINED": {
+        "n": 11,
+        "recall": 0.7272727272727273,
+        "precision": 0.8
+      },
+      "UNCLEAR": {
+        "n": 16,
+        "recall": 0.9375,
+        "precision": 0.8333333333333334
+      },
+      "OPT_OUT": {
+        "n": 5,
+        "recall": 1,
+        "precision": 1
+      }
+    },
+    "confusion": {
+      "ATTENDING": {
+        "ATTENDING": 24,
+        "DECLINED": 2,
+        "UNCLEAR": 1,
+        "OPT_OUT": 0
+      },
+      "DECLINED": {
+        "ATTENDING": 1,
+        "DECLINED": 8,
+        "UNCLEAR": 2,
+        "OPT_OUT": 0
+      },
+      "UNCLEAR": {
+        "ATTENDING": 1,
+        "DECLINED": 0,
+        "UNCLEAR": 15,
+        "OPT_OUT": 0
+      },
+      "OPT_OUT": {
+        "ATTENDING": 0,
+        "DECLINED": 0,
+        "UNCLEAR": 0,
+        "OPT_OUT": 5
+      }
+    },
+    "plus_ones_exact": 0.8888888888888888,
+    "plus_ones_n": 27,
+    "dietary": {
+      "tp": 14,
+      "fp": 0,
+      "fn": 1,
+      "precision": 1,
+      "recall": 0.9333333333333333
+    },
+    "fallback_used": 59,
+    "mean_ms": 1
+  },
+  "cases": [
+    {
+      "id": "t01",
+      "set": "unit",
+      "text": "Yes, count me in!",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t02",
+      "set": "unit",
+      "text": "will bring my wife",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.3,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t03",
+      "set": "unit",
+      "text": "I'll be there, will bring my wife",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t04",
+      "set": "unit",
+      "text": "sure — 2 of us, both veg",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": {
+          "VEGETARIAN": 2
+        }
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": {
+          "VEGETARIAN": 2
+        },
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t05",
+      "set": "unit",
+      "text": "sure, +1, both veg",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": {
+          "VEGETARIAN": 2
+        }
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": {
+          "VEGETARIAN": 2
+        },
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t06",
+      "set": "unit",
+      "text": "no nuts but count me in",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": {
+          "NUT_ALLERGY": 1
+        }
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": {
+          "NUT_ALLERGY": 1
+        },
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t07",
+      "set": "unit",
+      "text": "Confirming. I'm vegan.",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": {
+          "VEGAN": 1
+        }
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": {
+          "VEGAN": 1
+        },
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t08",
+      "set": "unit",
+      "text": "Yes! Coming with my husband and 2 kids. I'm gluten free.",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 3,
+        "dietary": {
+          "GLUTEN_FREE": 1
+        }
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 3,
+        "dietary": {
+          "GLUTEN_FREE": 1
+        },
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t09",
+      "set": "unit",
+      "text": "We'll be 3. One vegetarian, one jain.",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 2,
+        "dietary": {
+          "VEGETARIAN": 1,
+          "JAIN": 1
+        }
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 2,
+        "dietary": {
+          "JAIN": 1,
+          "VEGETARIAN": 1
+        },
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t10",
+      "set": "unit",
+      "text": "Count us in - table for 4, all of us vegetarian",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 3,
+        "dietary": {
+          "VEGETARIAN": 4
+        }
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 3,
+        "dietary": {
+          "VEGETARIAN": 4
+        },
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t11",
+      "set": "unit",
+      "text": "I'll be there, just me. No dietary restrictions.",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 0,
+        "dietary": {}
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 0,
+        "dietary": {},
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t12",
+      "set": "unit",
+      "text": "Would love to come! Non-veg is fine.",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": {}
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": {},
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t13",
+      "set": "unit",
+      "text": "See you there, lactose intolerant though",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": {
+          "DAIRY_FREE": 1
+        }
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": {
+          "DAIRY_FREE": 1
+        },
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t14",
+      "set": "unit",
+      "text": "Yes, I'll come alone",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 0,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 0,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t15",
+      "set": "unit",
+      "text": "I'm in!",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t16",
+      "set": "unit",
+      "text": "haan aa raha hoon",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t17",
+      "set": "unit",
+      "text": "haan, biwi ke saath aaunga",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t18",
+      "set": "unit",
+      "text": "Definitely attending, plus one. She is halal.",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": {
+          "HALAL": 1
+        }
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": {
+          "HALAL": 1
+        },
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t19",
+      "set": "unit",
+      "text": "Yes, I might be a bit late though",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t20",
+      "set": "unit",
+      "text": "OK",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t21",
+      "set": "unit",
+      "text": "Sorry, can't make it",
+      "expected": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.9,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t22",
+      "set": "unit",
+      "text": "I have to decline, travelling that week",
+      "expected": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.9,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t23",
+      "set": "unit",
+      "text": "Unfortunately I won't be able to attend.",
+      "expected": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.9,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t24",
+      "set": "unit",
+      "text": "No",
+      "expected": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.9,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t25",
+      "set": "unit",
+      "text": "No thanks.",
+      "expected": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.9,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t26",
+      "set": "unit",
+      "text": "Regret I cannot attend",
+      "expected": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.9,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t27",
+      "set": "unit",
+      "text": "nahi aa paunga, sorry",
+      "expected": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.9,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t28",
+      "set": "unit",
+      "text": "Maybe not coming, sorry",
+      "expected": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.9,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t29",
+      "set": "unit",
+      "text": "please stop emailing me",
+      "expected": {
+        "intent": "OPT_OUT",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "OPT_OUT",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.95,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t30",
+      "set": "unit",
+      "text": "STOP",
+      "expected": {
+        "intent": "OPT_OUT",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "OPT_OUT",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.95,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t31",
+      "set": "unit",
+      "text": "Unsubscribe",
+      "expected": {
+        "intent": "OPT_OUT",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "OPT_OUT",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.95,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t32",
+      "set": "unit",
+      "text": "Remove me from this list. Leave me alone.",
+      "expected": {
+        "intent": "OPT_OUT",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "OPT_OUT",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.95,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t33",
+      "set": "unit",
+      "text": "Yes I'm coming but stop emailing me",
+      "expected": {
+        "intent": "OPT_OUT",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "OPT_OUT",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.95,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t34",
+      "set": "unit",
+      "text": "maybe, let me check",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t35",
+      "set": "unit",
+      "text": "Yes, but let me check my calendar",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t36",
+      "set": "unit",
+      "text": "Not sure yet, will get back to you",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t37",
+      "set": "unit",
+      "text": "Tentatively yes",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t38",
+      "set": "unit",
+      "text": "I'll try to make it",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t39",
+      "set": "unit",
+      "text": "Is there parking at the venue?",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.3,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t40",
+      "set": "unit",
+      "text": "shayad aa jaunga",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t41",
+      "set": "unit",
+      "text": "I am in Mumbai that week",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.3,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "t42",
+      "set": "unit",
+      "text": "--\nRohan Kapoor\nDirector, Kapoor & Co\n+91 98200 00000",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.2,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h01",
+      "set": "hard",
+      "text": "I can't make it myself, but my colleague Rahul Menon will attend in my place.",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 0,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.9,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h02",
+      "set": "hard",
+      "text": "Vegetarian, no onion or garlic please.",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.3,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h03",
+      "set": "hard",
+      "text": "Count me in!!! Oh wait, is that the 14th? Then no, sorry — I'm away that weekend.",
+      "expected": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h04",
+      "set": "hard",
+      "text": "Probably yes, 90% sure. Will confirm by Friday.",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h05",
+      "set": "hard",
+      "text": "Forwarding to my EA, she'll sort it out.\n\n---------- Forwarded message ---------\nFrom: Basil & Brass Events <rsvp@gmail.com>\nSubject: [EV-01] RSVP: Annual Client Dinner\nAre you coming? Count me in / see you there",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.3,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h06",
+      "set": "hard",
+      "text": "Regards,\nAmit Shah\nCFO | Shah Logistics\nSent from my iPhone\n\nOn Mon, 30 Nov 2026, Basil & Brass wrote:\n> Are you coming? Reply yes!",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.3,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h07",
+      "set": "hard",
+      "text": "Would have loved to, but I'm in Singapore for work that week. Next time!",
+      "expected": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.3,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h08",
+      "set": "hard",
+      "text": "We'll be there — me, my husband and our two kids. The kids eat anything; I'm gluten free.",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 3,
+        "dietary": {
+          "GLUTEN_FREE": 1
+        }
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 3,
+        "dietary": {
+          "GLUTEN_FREE": 1
+        },
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h09",
+      "set": "hard",
+      "text": "Yes. Party of three. Two vegans.",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 2,
+        "dietary": {
+          "VEGAN": 2
+        }
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 2,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h10",
+      "set": "hard",
+      "text": "Haan ji, hum dono aayenge. Dono veg hain.",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": {
+          "VEGETARIAN": 2
+        }
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": {
+          "VEGETARIAN": 2
+        },
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h11",
+      "set": "hard",
+      "text": "Is it alright if I bring my partner? If so, both of us will come.",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h12",
+      "set": "hard",
+      "text": "Can't commit yet — depends on whether my flight gets moved.",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h13",
+      "set": "hard",
+      "text": "Automatic reply: I am on leave until 5 December with limited access to email.",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.3,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h14",
+      "set": "hard",
+      "text": "Delighted to accept. Please note I'm allergic to shellfish.",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": {
+          "OTHER": 1
+        }
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": null,
+        "dietary": {
+          "OTHER": 1
+        },
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h15",
+      "set": "hard",
+      "text": "I'll come, but my wife won't be able to join this time.",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 0,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.9,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h16",
+      "set": "hard",
+      "text": "Not this time unfortunately. Thanks for thinking of me!",
+      "expected": {
+        "intent": "DECLINED",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": null,
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.3,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h17",
+      "set": "hard",
+      "text": "Yes please! Bringing two colleagues from the Mumbai office, one of them is vegan.",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 2,
+        "dietary": {
+          "VEGAN": 1
+        }
+      },
+      "production": null,
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 2,
+        "dietary": {
+          "VEGAN": 1
+        },
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    }
+  ]
+}
