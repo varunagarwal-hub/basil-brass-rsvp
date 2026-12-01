@@ -41,9 +41,9 @@ And this is my real inbox. The invitation. My reply, in my own words. The clarif
 **2:12 – 2:19**  
 In another real run, this VIP replied last, and was still seated first.
 
-**2:19 – 2:26**  
+**2:19 – 2:25**  
 Every part of the system reports its own health, so nothing ever fails silently.
 
-**2:26 – 2:30**  
+**2:25 – 2:30**  
 It's live, and the code is public. Thank you.
 

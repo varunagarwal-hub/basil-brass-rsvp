@@ -43,7 +43,7 @@ const CLIPS = [
   ["06-fallback-trail", 6.0, 24.0, 1.4, "Every decision has a trail. Unclear replies get one clarifying question. And here, on real mail, Gemini timed out; the keyword fallback answered instead, and the trail says exactly why."],
   ["07b-top-run", 0.5, 28.5, 1.2, "This run went to real Gmail inboxes. Each quiet guest got exactly two reminders. At close, the host gets one exact headcount. The third field is total seats per party, so Yash and his two guests count as three. The VIP who never replied is escalated separately, and the caterer is never emailed."],
   ["08-inbox-slot", 0.5, 29.5, 1, "And this is my real inbox. The invitation. My reply, in my own words. The clarifying question it sent back. And at close, the final headcount in total seats, and the VIP escalation.", { inbox: true }],
-  ["07-real-run", 24.5, 33.0, 1, "In another real run, this VIP replied last, and was still seated first."],
+  ["07-real-run", 24.8, 31.6, 1, "In another real run, this VIP replied last, and was still seated first."],
   ["09-health", 3.1, 11.1, 1, "Every part of the system reports its own health, so nothing ever fails silently."],
   ["10-end", 0.4, 4.8, 1, "It's live, and the code is public. Thank you."],
 ];
