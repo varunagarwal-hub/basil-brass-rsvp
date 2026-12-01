@@ -4,7 +4,7 @@
 //   out/basil-brass-2min-silent.mp4   same picture, no audio (record your own over it)
 // and writes docs/NARRATION-2MIN.md with the lines and their timestamps.
 //   node --env-file=../.env.local short.mjs [--voice Charon]
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, renameSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -64,40 +64,76 @@ for (let i = 0; i < CLIPS.length; i++) {
     await tts(CLIPS[i][3], wav, VOICE); // no style prompt: the TTS model reads it aloud
     console.log("ok");
   }
-  lines.push({ wav, len: dur(wav) });
+  // Clean each line: trim the model's leading/trailing silence, then short fades so no line
+  // starts or stops on a non-zero sample (that is what clicks).
+  const clean = wav.replace(/\.wav$/, ".clean.wav");
+  run([
+    "-i", wav,
+    "-af",
+    "aformat=sample_rates=48000:channel_layouts=mono," +
+      "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.02," +
+      "areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.08,areverse," +
+      "afade=t=in:st=0:d=0.015",
+    clean,
+  ]);
+  const len = dur(clean);
+  run(["-i", clean, "-af", `afade=t=out:st=${Math.max(0, len - 0.06).toFixed(3)}:d=0.06`, `${clean}.tmp.wav`]);
+  renameSync(`${clean}.tmp.wav`, clean);
+  lines.push({ wav: clean, len });
 }
 
-// 2. Each clip lasts as long as its line needs; the picture is trimmed, or held on its last
-//    frame, to match.
+// 2. Each clip lasts as long as its line needs (rounded to whole frames so picture and sound
+//    can never drift); the picture is trimmed, or held on its last frame, to match.
+const frames = (sec) => Math.ceil(sec * FPS) / FPS;
 const inputs = [];
 const vf = [];
-const af = [];
 const timeline = [];
 let t = 0;
 CLIPS.forEach(([a, b, speed, text], i) => {
   const visual = (b - a) / speed;
   const need = LEAD + lines[i].len + TAIL;
-  const d = Math.max(Math.min(visual, need + 1.2), need); // never longer than the line plus a beat
+  const d = frames(Math.max(Math.min(visual, need + 1.2), need));
   inputs.push("-ss", a.toFixed(3), "-t", (b - a).toFixed(3), "-i", MASTER);
   vf.push(
     `[${i}:v]setpts=(PTS-STARTPTS)/${speed},fps=${FPS},scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=0xFAF8F4,setsar=1,` +
-      `tpad=stop_mode=clone:stop_duration=${Math.max(0, d - visual + 0.1).toFixed(3)},trim=0:${d.toFixed(3)},setpts=PTS-STARTPTS,format=yuv420p[v${i}]`,
+      `tpad=stop_mode=clone:stop_duration=${Math.max(0, d - visual + 0.2).toFixed(3)},trim=end_frame=${Math.round(d * FPS)},setpts=PTS-STARTPTS,format=yuv420p[v${i}]`,
   );
   timeline.push({ i, start: t, end: t + d, text });
   t += d;
 });
-lines.forEach((l, i) => inputs.push("-i", l.wav));
-CLIPS.forEach((_, i) => {
-  const d = timeline[i].end - timeline[i].start;
-  af.push(`[${CLIPS.length + i}:a]aformat=sample_rates=48000:channel_layouts=stereo,adelay=${Math.round(LEAD * 1000)}|${Math.round(LEAD * 1000)},apad,atrim=0:${d.toFixed(3)},asetpts=PTS-STARTPTS[a${i}]`);
+const total = t;
+writeFileSync(path.join(OUT, "timeline-2min.json"), JSON.stringify(timeline.map((x) => ({ start: x.start, end: x.end, text: x.text })), null, 2));
+
+// 3. One continuous voice track: every line placed at its absolute start on a silent bed
+//    (no per-clip cutting, so no seams), then two-pass linear loudness normalisation (no
+//    gain pumping after the pauses).
+const n = CLIPS.length;
+lines.forEach((l) => inputs.push("-i", l.wav));
+const af = lines.map((_, i) => {
+  const ms = Math.round((timeline[i].start + LEAD) * 1000);
+  return `[${n + i}:a]aformat=sample_rates=48000:channel_layouts=stereo,adelay=${ms}|${ms}[a${i}]`;
 });
-const vcat = CLIPS.map((_, i) => `[v${i}]`).join("") + `concat=n=${CLIPS.length}:v=1:a=0[vout]`;
-const acat = CLIPS.map((_, i) => `[a${i}]`).join("") + `concat=n=${CLIPS.length}:v=0:a=1,loudnorm=I=-16:TP=-1.5:LRA=11[aout]`;
+const mix = `${lines.map((_, i) => `[a${i}]`).join("")}amix=inputs=${n}:normalize=0:duration=longest,apad,atrim=0:${total.toFixed(3)}`;
+const vcat = CLIPS.map((_, i) => `[v${i}]`).join("") + `concat=n=${n}:v=1:a=0[vout]`;
+
+// Pass 1: measure loudness of the mixed voice track.
+const voiceRaw = path.join(OUT, "vo", `${VOICE}-track.wav`);
+run([...lines.flatMap((l) => ["-i", l.wav]), "-filter_complex", [...lines.map((_, i) => af[i].replace(`[${n + i}:a]`, `[${i}:a]`)), `${mix}[m]`].join(";"), "-map", "[m]", voiceRaw]);
+const meas = spawnSync(FFMPEG, ["-hide_banner", "-i", voiceRaw, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"], { encoding: "utf8" });
+const m = JSON.parse(meas.stderr.slice(meas.stderr.lastIndexOf("{"), meas.stderr.lastIndexOf("}") + 1));
+const loud = `loudnorm=I=-16:TP=-1.5:LRA=11:linear=true:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}`;
 
 const voiced = path.join(OUT, "basil-brass-2min-voiced.mp4");
 const silent = path.join(OUT, "basil-brass-2min-silent.mp4");
-console.log(`building ${t.toFixed(1)}s cut …`);
-run([...inputs, "-filter_complex", [...vf, ...af, vcat, acat].join(";"), "-map", "[vout]", "-map", "[aout]", "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-r", String(FPS), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", voiced]);
+console.log(`building ${total.toFixed(2)}s cut …`);
+run([
+  ...inputs.slice(0, n * 6), // the n video inputs (6 args each), not the voice lines
+  "-i", voiceRaw,
+  "-filter_complex", [...vf, vcat, `[${n}:a]${loud},aresample=48000[aout]`].join(";"),
+  "-map", "[vout]", "-map", "[aout]",
+  "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-r", String(FPS),
+  "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", voiced,
+]);
 run(["-i", voiced, "-map", "0:v", "-c", "copy", "-movflags", "+faststart", silent]);
 
 // 3. Narration for the silent cut (same lines, real timestamps).
@@ -105,7 +141,7 @@ const ts = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2
 const md = [
   "# Narration — 2-minute cut",
   "",
-  `Read over \`video/out/basil-brass-2min-silent.mp4\` (${ts(t)}). The voiced version uses exactly these lines (Gemini TTS, voice “${VOICE}”).`,
+  `Read over \`video/out/basil-brass-2min-silent.mp4\` (${ts(total)}). The voiced version uses exactly these lines (Gemini TTS, voice “${VOICE}”).`,
   "",
   ...timeline.map((x) => `**${ts(x.start)} – ${ts(x.end)}**  \n${x.text}\n`),
 ].join("\n");

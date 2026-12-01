@@ -20,10 +20,16 @@ export async function tts(text, outWav, voice = "Charon", style = "") {
     const j = await res.json().catch(() => ({}));
     const part = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
     if (res.ok && part) {
+      const bytes = Buffer.from(part.inlineData.data, "base64");
+      const src = outWav.replace(/\.wav$/, ".pcm");
+      writeFileSync(src, bytes);
+      // The model may return a complete WAV file (RIFF header + trailing XMP metadata) rather
+      // than raw PCM. Decoding a WAV as raw PCM plays the header as a click and the metadata
+      // as a noise burst at the end of every line — let ffmpeg parse the container instead.
+      const isWav = bytes.subarray(0, 4).toString("latin1") === "RIFF";
       const rate = Number(/rate=(\d+)/.exec(part.inlineData.mimeType ?? "")?.[1] ?? 24000);
-      const pcm = outWav.replace(/\.wav$/, ".pcm");
-      writeFileSync(pcm, Buffer.from(part.inlineData.data, "base64"));
-      const r = spawnSync(FFMPEG, ["-y", "-v", "error", "-f", "s16le", "-ar", String(rate), "-ac", "1", "-i", pcm, outWav]);
+      const input = isWav ? ["-f", "wav", "-i", src] : ["-f", "s16le", "-ar", String(rate), "-ac", "1", "-i", src];
+      const r = spawnSync(FFMPEG, ["-y", "-v", "error", ...input, outWav]);
       if (r.status !== 0) throw new Error("ffmpeg pcm->wav failed");
       return outWav;
     }
