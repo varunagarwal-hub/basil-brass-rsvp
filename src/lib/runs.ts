@@ -555,6 +555,13 @@ export async function loadRunPayload(runId: string, base: string): Promise<{ sta
   const state = run.state;
   const report = buildReport(state, HEADCOUNT_FIELD_MODE);
   const outbox = await Q.listOutbox(sql, runId);
+  // Which mode did a closed run's emailed report use? Re-render both and match byte-for-byte,
+  // so the dashboard labels an older run correctly after the default changed.
+  let reportMode: "plus_ones" | "total_seats" = HEADCOUNT_FIELD_MODE;
+  if (run.final_report) {
+    if (run.final_report === buildReport(state, "plus_ones").report) reportMode = "plus_ones";
+    else if (run.final_report === buildReport(state, "total_seats").report) reportMode = "total_seats";
+  }
   const payload = validPayload({
     runId,
     mode: run.mode,
@@ -569,7 +576,7 @@ export async function loadRunPayload(runId: string, base: string): Promise<{ sta
         ? "The RSVP window has closed. This is the final report."
         : `The RSVP window is open until ${run.closes_at}. The report reflects replies so far (provisional seating).`,
     persisted: true,
-    headcountMode: HEADCOUNT_FIELD_MODE,
+    headcountMode: reportMode,
     closedAt: run.closed_at ? new Date(run.closed_at).getTime() : null,
     emails: countEmails(outbox as { status: string }[]),
   });

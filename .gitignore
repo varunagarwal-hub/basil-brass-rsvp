@@ -44,3 +44,7 @@ next-env.d.ts
 # local reference material not for the public repo
 docs/private/
 
+
+# demo video build output and tooling deps
+video/out/
+video/node_modules/

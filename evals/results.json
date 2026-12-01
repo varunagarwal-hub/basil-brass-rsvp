@@ -1,19 +1,19 @@
 {
-  "at": "2026-12-01T06:30:57.675Z",
+  "at": "2026-12-01T11:49:12.822Z",
   "model": "gemini-3.8-flash",
   "threshold": 0.9,
   "counts": {
-    "total": 59,
-    "labelled": 59,
+    "total": 62,
+    "labelled": 62,
     "corrections": 0
   },
   "production": {
-    "n": 59,
-    "intent_accuracy": 0.9830508474576272,
+    "n": 62,
+    "intent_accuracy": 0.967741935483871,
     "per_intent": {
       "ATTENDING": {
-        "n": 27,
-        "recall": 1,
+        "n": 29,
+        "recall": 0.9655172413793104,
         "precision": 1
       },
       "DECLINED": {
@@ -22,9 +22,9 @@
         "precision": 1
       },
       "UNCLEAR": {
-        "n": 16,
+        "n": 17,
         "recall": 1,
-        "precision": 0.9411764705882353
+        "precision": 0.8947368421052632
       },
       "OPT_OUT": {
         "n": 5,
@@ -34,9 +34,9 @@
     },
     "confusion": {
       "ATTENDING": {
-        "ATTENDING": 27,
+        "ATTENDING": 28,
         "DECLINED": 0,
-        "UNCLEAR": 0,
+        "UNCLEAR": 1,
         "OPT_OUT": 0
       },
       "DECLINED": {
@@ -48,7 +48,7 @@
       "UNCLEAR": {
         "ATTENDING": 0,
         "DECLINED": 0,
-        "UNCLEAR": 16,
+        "UNCLEAR": 17,
         "OPT_OUT": 0
       },
       "OPT_OUT": {
@@ -58,26 +58,26 @@
         "OPT_OUT": 5
       }
     },
-    "plus_ones_exact": 1,
-    "plus_ones_n": 27,
+    "plus_ones_exact": 0.9655172413793104,
+    "plus_ones_n": 29,
     "dietary": {
-      "tp": 15,
+      "tp": 16,
       "fp": 0,
       "fn": 0,
       "precision": 1,
       "recall": 1
     },
-    "fallback_used": 1,
-    "mean_ms": 3032
+    "fallback_used": 4,
+    "mean_ms": 6044
   },
   "fallback": {
-    "n": 59,
-    "intent_accuracy": 0.8813559322033898,
+    "n": 62,
+    "intent_accuracy": 0.8870967741935484,
     "per_intent": {
       "ATTENDING": {
-        "n": 27,
-        "recall": 0.8888888888888888,
-        "precision": 0.9230769230769231
+        "n": 29,
+        "recall": 0.896551724137931,
+        "precision": 0.9285714285714286
       },
       "DECLINED": {
         "n": 11,
@@ -85,9 +85,9 @@
         "precision": 0.8
       },
       "UNCLEAR": {
-        "n": 16,
-        "recall": 0.9375,
-        "precision": 0.8333333333333334
+        "n": 17,
+        "recall": 0.9411764705882353,
+        "precision": 0.8421052631578947
       },
       "OPT_OUT": {
         "n": 5,
@@ -97,7 +97,7 @@
     },
     "confusion": {
       "ATTENDING": {
-        "ATTENDING": 24,
+        "ATTENDING": 26,
         "DECLINED": 2,
         "UNCLEAR": 1,
         "OPT_OUT": 0
@@ -111,7 +111,7 @@
       "UNCLEAR": {
         "ATTENDING": 1,
         "DECLINED": 0,
-        "UNCLEAR": 15,
+        "UNCLEAR": 16,
         "OPT_OUT": 0
       },
       "OPT_OUT": {
@@ -121,16 +121,16 @@
         "OPT_OUT": 5
       }
     },
-    "plus_ones_exact": 0.8888888888888888,
-    "plus_ones_n": 27,
+    "plus_ones_exact": 0.896551724137931,
+    "plus_ones_n": 29,
     "dietary": {
-      "tp": 14,
+      "tp": 15,
       "fp": 0,
       "fn": 1,
       "precision": 1,
-      "recall": 0.9333333333333333
+      "recall": 0.9375
     },
-    "fallback_used": 59,
+    "fallback_used": 62,
     "mean_ms": 1
   },
   "cases": [
@@ -168,11 +168,12 @@
         "dietary": null
       },
       "production": {
-        "intent": "ATTENDING",
-        "plus_ones": 1,
+        "intent": "UNCLEAR",
+        "plus_ones": null,
         "dietary": null,
-        "confidence": 0.95,
-        "source": "gemini"
+        "confidence": 0.3,
+        "source": "fallback",
+        "fallback_reason": "gemini timeout: timed out after 15000ms"
       },
       "fallback": {
         "intent": "UNCLEAR",
@@ -283,7 +284,7 @@
         "dietary": {
           "NUT_ALLERGY": 1
         },
-        "confidence": 1,
+        "confidence": 0.98,
         "source": "gemini"
       },
       "fallback": {
@@ -456,7 +457,7 @@
         "intent": "ATTENDING",
         "plus_ones": null,
         "dietary": {},
-        "confidence": 0.95,
+        "confidence": 1,
         "source": "gemini"
       },
       "fallback": {
@@ -484,7 +485,7 @@
         "dietary": {
           "DAIRY_FREE": 1
         },
-        "confidence": 0.98,
+        "confidence": 1,
         "source": "gemini"
       },
       "fallback": {
@@ -534,7 +535,7 @@
         "intent": "ATTENDING",
         "plus_ones": null,
         "dietary": null,
-        "confidence": 1,
+        "confidence": 0.99,
         "source": "gemini"
       },
       "fallback": {
@@ -660,7 +661,7 @@
         "intent": "ATTENDING",
         "plus_ones": null,
         "dietary": null,
-        "confidence": 0.7,
+        "confidence": 0.75,
         "source": "gemini"
       },
       "fallback": {
@@ -852,7 +853,7 @@
         "intent": "UNCLEAR",
         "plus_ones": null,
         "dietary": null,
-        "confidence": 0.85,
+        "confidence": 0.9,
         "source": "gemini"
       },
       "fallback": {
@@ -1623,8 +1624,9 @@
         "dietary": {
           "VEGAN": 1
         },
-        "confidence": 1,
-        "source": "gemini"
+        "confidence": 0.85,
+        "source": "fallback",
+        "fallback_reason": "gemini timeout: timed out after 15000ms"
       },
       "fallback": {
         "intent": "ATTENDING",
@@ -1633,6 +1635,85 @@
           "VEGAN": 1
         },
         "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h18",
+      "set": "hard",
+      "text": "Automatic reply: Yes, I'll be there, +1",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": null
+      },
+      "production": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback",
+        "fallback_reason": "gemini timeout: timed out after 15000ms"
+      },
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": null,
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h19",
+      "set": "hard",
+      "text": "This is an automated response. Attending: yes. Guests: 2 (me + 1). Dietary: vegetarian.",
+      "expected": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": {
+          "VEGETARIAN": 1
+        }
+      },
+      "production": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": {
+          "VEGETARIAN": 1
+        },
+        "confidence": 0.95,
+        "source": "gemini"
+      },
+      "fallback": {
+        "intent": "ATTENDING",
+        "plus_ones": 1,
+        "dietary": {
+          "VEGETARIAN": 1
+        },
+        "confidence": 0.85,
+        "source": "fallback"
+      }
+    },
+    {
+      "id": "h20",
+      "set": "hard",
+      "text": "I am out of the office until 5 December with limited access to email. For urgent matters contact my assistant.",
+      "expected": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null
+      },
+      "production": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.99,
+        "source": "gemini"
+      },
+      "fallback": {
+        "intent": "UNCLEAR",
+        "plus_ones": null,
+        "dietary": null,
+        "confidence": 0.3,
         "source": "fallback"
       }
     }
