@@ -136,3 +136,21 @@ Deadline: 1 Dec 2026 EOD. Full scope. Work in blocks A–H; stop at GATE 1 (afte
 - README architecture section must call out the `ValidInput` brand: only `validate()`
   can construct it, and guest-send paths require it — invalid uploads can't reach a guest
   send, enforced by the compiler.
+
+## Block F decisions (1 Dec 2026)
+
+- **Gemini:** `gemini-3.8-flash` (Google AI docs, 1 Dec) over REST with `x-goog-api-key`,
+  hard 8s deadline that does not rely on fetch honouring abort. Google deprecates
+  `temperature` for Gemini 3+: we send `temperature: 0` and step down to plainer bodies on
+  a 400. Determinism comes from persisting classifications, not sampling. Explicit opt-out
+  phrases override the model (safety). Every fallback records `fallback_reason`.
+- **Evals:** `npm run eval` (never in `npm test`, never gates deploys). Dataset
+  `evals/dataset.jsonl` + DB `corrections`. Gate: production intent accuracy ≥ 0.90.
+- **Kill switch:** `system_flags.sending_paused`, checked before every outbox claim;
+  unreadable flag = paused. Per-run abort sets `runs.guest_mail_aborted` and cancels queued
+  guest mail; host mail still goes.
+- **Overrides:** host-only, before close, audited in `overrides`, labelled in
+  `corrections`; never send email. `mail_suppressed` (set on opt-out, cleared only when the
+  guest writes back) means an override can count an opted-out guest but never email them.
+- DB tests (`npm run test:db`) run files sequentially; they share global flags.
+- Cleanup (`npm run cleanup -- --yes`) only when the user says, immediately before recording.
