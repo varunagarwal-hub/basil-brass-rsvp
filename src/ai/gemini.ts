@@ -202,7 +202,7 @@ export async function geminiHealth(): Promise<{ ok: boolean; detail: string; mod
   if (!geminiConfigured()) return { ok: false, detail: "not configured (fallback classifier in use)", model: geminiModel() };
   if (healthCache && Date.now() - healthCache.at < 300_000) return { ok: healthCache.ok, detail: healthCache.detail, model: geminiModel() };
   try {
-    const c = await classifyWithGemini("Yes, count me in!", 6000);
+    const c = await classifyWithGemini("Yes, count me in!", 8000);
     healthCache = { at: Date.now(), ok: c.intent === "ATTENDING", detail: `ok (${c.request_variant})` };
   } catch (e) {
     healthCache = { at: Date.now(), ok: false, detail: (e as Error).message.slice(0, 160) };

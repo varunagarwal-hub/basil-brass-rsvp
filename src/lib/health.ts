@@ -53,7 +53,7 @@ async function gemini(): Promise<Subsystem> {
   if (!geminiConfigured()) return { status: "not_configured", detail: "GEMINI_API_KEY not set; every reply uses the keyword fallback", model: geminiModel() };
   const t = Date.now();
   try {
-    const h = await timed(geminiHealth(), 8000);
+    const h = await timed(geminiHealth(), 9000);
     return { status: h.ok ? "ok" : "degraded", detail: h.ok ? h.detail : `${h.detail} — replies fall back to keywords`, model: h.model, ms: Date.now() - t };
   } catch (e) {
     return { status: "degraded", detail: `${(e as Error).message} — replies fall back to keywords`, model: geminiModel(), ms: Date.now() - t };
