@@ -42,7 +42,7 @@ describe("gemini path", () => {
     const seen: string[] = [];
     mockFetch((body) => {
       const gc = body.generationConfig as Record<string, unknown>;
-      seen.push("temperature" in gc ? "with-temp" : "responseSchema" in gc ? "no-temp" : "plain");
+      seen.push("temperature" in gc ? "with-temp" : "thinkingConfig" in gc ? "no-temp" : "plain");
       if ("temperature" in gc) return { status: 400, text: '{"error":{"message":"temperature is not supported"}}' };
       return { status: 200, json: okBody({ intent: "DECLINED", plus_ones: null, dietary: null, confidence: 0.9, reason: "x" }) };
     });

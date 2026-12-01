@@ -38,7 +38,7 @@ Return JSON with:
 - reason: one short sentence.
 Hinglish is common (haan = yes, nahi = no, aa raha hoon = I'm coming, dono = both, shayad = maybe).`;
 
-const SCHEMA = {
+export const SCHEMA = {
   type: "object",
   properties: {
     intent: { type: "string", enum: ["ATTENDING", "DECLINED", "UNCLEAR", "OPT_OUT"] },
@@ -59,16 +59,19 @@ const SCHEMA = {
   required: ["intent", "plus_ones", "dietary", "confidence", "reason"],
 };
 
-type Variant = "full" | "no_temperature" | "plain";
+export type Variant = "full" | "no_temperature" | "plain";
 let workingVariant: Variant | null = null;
 
-function body(text: string, v: Variant) {
+/**
+ * No responseSchema: measured on 1 Dec 2026, schema-constrained decoding made calls 3–7 s
+ * with spikes past 17 s, against a steady 2.5–4 s without it — too slow for an 8 s budget.
+ * The prompt specifies the shape, and parseGeminiJson() validates every field strictly
+ * (anything off-schema falls back). SCHEMA stays as the documented contract.
+ */
+export function buildRequestBody(text: string, v: Variant) {
   const generationConfig: Record<string, unknown> = { responseMimeType: "application/json" };
   if (v === "full") generationConfig.temperature = 0;
-  if (v !== "plain") {
-    generationConfig.responseSchema = SCHEMA;
-    generationConfig.thinkingConfig = { thinkingLevel: "low" };
-  }
+  if (v !== "plain") generationConfig.thinkingConfig = { thinkingLevel: "low" };
   return {
     systemInstruction: { parts: [{ text: INSTRUCTIONS }] },
     contents: [{ role: "user", parts: [{ text: `Guest reply:\n"""\n${text.slice(0, 4000)}\n"""` }] }],
@@ -91,7 +94,7 @@ async function call(text: string, v: Variant, signal: AbortSignal): Promise<stri
   const res = await fetch(`${ENDPOINT}/${encodeURIComponent(geminiModel())}:generateContent`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY as string },
-    body: JSON.stringify(body(text, v)),
+    body: JSON.stringify(buildRequestBody(text, v)),
     signal,
   });
   const raw = await res.text();
