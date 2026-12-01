@@ -49,6 +49,8 @@ export interface OutboxInsert {
 
 export interface InboundInsert {
   provider_msg_id: string | null;
+  /** RFC Message-ID, normalised "<...>" lowercase; cross-channel dedupe key. */
+  message_id?: string | null;
   run_id: string | null;
   guest_id: string | null;
   source: "email" | "simulated" | "direct";
@@ -201,12 +203,13 @@ export function qInsertOutbox(sql: Sql, runId: string, rows: OutboxInsert[]): Q 
 
 export function qInsertInbound(sql: Sql, rows: InboundInsert[]): Q | null {
   if (rows.length === 0) return null;
-  const cols = 14;
+  const cols = 15;
   const values: unknown[] = [];
   const tuples = rows.map((r, i) => {
     const b = i * cols;
     values.push(
       r.provider_msg_id,
+      r.message_id ?? null,
       r.run_id,
       r.guest_id,
       r.source,
@@ -221,13 +224,13 @@ export function qInsertInbound(sql: Sql, rows: InboundInsert[]): Q | null {
       iso(r.received_at),
       iso(r.processed_at ?? null),
     );
-    return `(${Array.from({ length: cols }, (_, k) => `$${b + k + 1}${k === 10 ? "::jsonb" : ""}`).join(",")})`;
+    return `(${Array.from({ length: cols }, (_, k) => `$${b + k + 1}${k === 11 ? "::jsonb" : ""}`).join(",")})`;
   });
   return sql.query(
-    `INSERT INTO inbound (provider_msg_id, run_id, guest_id, source, from_addr, to_addr, subject, body, cleaned, match_method,
+    `INSERT INTO inbound (provider_msg_id, message_id, run_id, guest_id, source, from_addr, to_addr, subject, body, cleaned, match_method,
        classification, outcome, received_at, processed_at)
      VALUES ${tuples.join(",")}
-     ON CONFLICT (provider_msg_id) DO NOTHING
+     ON CONFLICT DO NOTHING
      RETURNING id`,
     values,
   );

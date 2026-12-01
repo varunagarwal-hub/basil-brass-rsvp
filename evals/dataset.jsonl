@@ -57,3 +57,6 @@
 {"id":"h15","set":"hard","text":"I'll come, but my wife won't be able to join this time.","expected":{"intent":"ATTENDING","plus_ones":0,"dietary":null},"note":"a decline phrase about the companion, not the guest"}
 {"id":"h16","set":"hard","text":"Not this time unfortunately. Thanks for thinking of me!","expected":{"intent":"DECLINED","plus_ones":null,"dietary":null}}
 {"id":"h17","set":"hard","text":"Yes please! Bringing two colleagues from the Mumbai office, one of them is vegan.","expected":{"intent":"ATTENDING","plus_ones":2,"dietary":{"VEGAN":1}}}
+{"id":"h18","set":"hard","text":"Automatic reply: Yes, I'll be there, +1","expected":{"intent":"ATTENDING","plus_ones":1,"dietary":null},"note":"automated responder (Auto-Submitted header) carrying a real answer; must be processed"}
+{"id":"h19","set":"hard","text":"This is an automated response. Attending: yes. Guests: 2 (me + 1). Dietary: vegetarian.","expected":{"intent":"ATTENDING","plus_ones":1,"dietary":{"VEGETARIAN":1}},"note":"machine-formatted RSVP from a script"}
+{"id":"h20","set":"hard","text":"I am out of the office until 5 December with limited access to email. For urgent matters contact my assistant.","expected":{"intent":"UNCLEAR","plus_ones":null,"dietary":null},"note":"pure out-of-office: the only auto-reply that is discarded"}

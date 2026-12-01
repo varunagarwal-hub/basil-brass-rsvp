@@ -1,4 +1,4 @@
--- Basil & Brass RSVP — database schema (version 6).
+-- Basil & Brass RSVP — database schema (version 7).
 -- Generated from src/db/schema.ts by scripts/write-schema.ts; applied automatically on first DB touch.
 
 CREATE TABLE IF NOT EXISTS app_meta (
@@ -124,6 +124,10 @@ CREATE TABLE IF NOT EXISTS inbound (
 );
 
 CREATE INDEX IF NOT EXISTS inbound_pending_idx ON inbound (run_id, received_at) WHERE processed_at IS NULL;
+
+ALTER TABLE inbound ADD COLUMN IF NOT EXISTS message_id TEXT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS inbound_message_id_uq ON inbound (message_id) WHERE message_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS run_log (
   id          BIGSERIAL PRIMARY KEY,

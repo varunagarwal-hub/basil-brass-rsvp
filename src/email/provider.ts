@@ -25,7 +25,10 @@ export interface MailProvider {
 }
 
 export interface InboundMail {
+  /** The channel's own id (resend:<id>, imap:<validity>:<uid>, sim:<uuid>). */
   provider_msg_id: string;
+  /** RFC 5322 Message-ID of the reply, when known. Dedupes across channels. */
+  message_id?: string | null;
   from: string;
   to: string[];
   subject: string;

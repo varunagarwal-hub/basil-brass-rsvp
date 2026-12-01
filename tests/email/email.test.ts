@@ -118,6 +118,38 @@ describe("templates", () => {
   });
 });
 
+describe("auto-reply policy: classify everything, discard only a pure out-of-office", () => {
+  it("an automated responder with Auto-Submitted and a clear yes +1 is PROCESSED", async () => {
+    const { autoReplyVerdict, isAutoReply } = await import("@/email/resend-inbound");
+    const mail = { headers: { "auto-submitted": "auto-replied" }, subject: "Automatic reply: [EV-01] RSVP: Annual Client Dinner" };
+    expect(isAutoReply(mail)).toBe(true);
+    const c = classifyFallback("Yes, I'll be there, +1");
+    expect(c).toMatchObject({ intent: "ATTENDING", plus_ones: 1 });
+    expect(autoReplyVerdict(true, c)).toBe("process");
+  });
+  it("auto markers plus a decline, an opt-out, a plus-one or a dietary note are all processed", async () => {
+    const { autoReplyVerdict } = await import("@/email/resend-inbound");
+    for (const t of ["Sorry, can't make it", "Unsubscribe", "Yes, 2 of us", "count me in, vegan"]) expect(autoReplyVerdict(true, classifyFallback(t)), t).toBe("process");
+    expect(autoReplyVerdict(true, { intent: "UNCLEAR", plus_ones: 1, dietary: null, dietary_raw: null, confidence: 0.5, source: "gemini" })).toBe("process");
+    expect(autoReplyVerdict(true, { intent: "UNCLEAR", plus_ones: null, dietary: { VEGAN: 1 }, dietary_raw: "vegan", confidence: 0.5, source: "gemini" })).toBe("process");
+  });
+  it("only an out-of-office with no RSVP signal is discarded", async () => {
+    const { autoReplyVerdict } = await import("@/email/resend-inbound");
+    expect(autoReplyVerdict(true, classifyFallback("I am out of the office until 5 December with limited access to email."))).toBe("discard_auto_reply");
+    expect(autoReplyVerdict(true, null)).toBe("discard_auto_reply");
+  });
+  it("no auto markers → always processed, even when unclear", async () => {
+    const { autoReplyVerdict } = await import("@/email/resend-inbound");
+    expect(autoReplyVerdict(false, classifyFallback("Is there parking?"))).toBe("process");
+  });
+  it("normalises Message-IDs for cross-channel dedupe", async () => {
+    const { normaliseMessageId } = await import("@/email/resend-inbound");
+    expect(normaliseMessageId("<CAB=Xy+Q@mail.gmail.com>")).toBe("<cab=xy+q@mail.gmail.com>");
+    expect(normaliseMessageId("cab=xy+q@mail.gmail.com")).toBe("<cab=xy+q@mail.gmail.com>");
+    expect(normaliseMessageId("")).toBeNull();
+  });
+});
+
 describe("inbound helpers", () => {
   it("detects auto-replies", () => {
     expect(isAutoReply({ headers: { "auto-submitted": "auto-replied" }, subject: "Re: RSVP" })).toBe(true);

@@ -7,6 +7,7 @@ import { stripQuoted } from "@/engine/classify";
 import { classifyReply } from "@/ai/classify";
 import type { Sql } from "@/db/client";
 import * as Q from "@/db/queries";
+import type { Classification } from "@/engine/types";
 import type { InboundMail } from "./provider";
 
 export type VerifyOutcome = { ok: true; emailId: string } | { ok: false; reason: string };
@@ -43,6 +44,7 @@ export async function fetchInbound(emailId: string): Promise<InboundMail | null>
   const text = data.text ?? htmlToText(data.html ?? "");
   return {
     provider_msg_id: `resend:${data.id}`,
+    message_id: data.message_id ?? headers["message-id"] ?? null,
     from: data.from,
     to: [...(data.to ?? []), ...(data.received_for ?? []), ...(data.cc ?? [])],
     subject: data.subject ?? "",
@@ -79,6 +81,13 @@ export function isAutoReply(m: Pick<InboundMail, "headers" | "subject">): boolea
 function messageIds(h: Record<string, string>): string[] {
   const raw = `${h["in-reply-to"] ?? ""} ${h["references"] ?? ""}`;
   return [...raw.matchAll(/<[^<>\s]+>/g)].map((m) => m[0]);
+}
+
+/** "<Abc@x>" / "abc@x" → "<abc@x>" (case-insensitive compare, canonical brackets). */
+export function normaliseMessageId(v: string | null | undefined): string | null {
+  if (!v) return null;
+  const m = v.match(/<?([^<>\s]+@[^<>\s]+)>?/);
+  return m ? `<${m[1].toLowerCase()}>` : null;
 }
 
 export interface Route {
@@ -134,18 +143,53 @@ export interface IngestResult {
   outcome: string;
 }
 
-/** Store one inbound email (classified once, persisted). Processing happens in processRun. */
+/**
+ * Does this classification carry any RSVP signal at all? Anything that says coming / not
+ * coming / opt out, or mentions companions or food, counts.
+ */
+export function hasRsvpSignal(c: Classification | null): boolean {
+  if (!c) return false;
+  if (c.intent !== "UNCLEAR") return true;
+  return c.plus_ones !== null || (c.dietary !== null && Object.keys(c.dietary).length > 0);
+}
+
+/**
+ * Auto-reply policy. Automated responders (including a grading harness) may carry
+ * Auto-Submitted or "Automatic reply" markers, so headers alone never discard a message:
+ * EVERY routed message is classified, and only one that has auto-reply markers AND no RSVP
+ * signal (a pure out-of-office) is set aside.
+ */
+export function autoReplyVerdict(isAuto: boolean, c: Classification | null): "process" | "discard_auto_reply" {
+  return isAuto && !hasRsvpSignal(c) ? "discard_auto_reply" : "process";
+}
+
+/**
+ * The single inbound pipeline for every channel (Resend webhook, Gmail IMAP, test harness):
+ * route → classify (persisted) → store. Deduplicated by the channel's own id AND by the RFC
+ * Message-ID, so a reply that arrives on two channels is processed exactly once.
+ * Processing (state transitions, emails) happens in processRun.
+ */
 export async function ingestInbound(sql: Sql, m: InboundMail, source: "email" | "simulated" = "email"): Promise<IngestResult> {
+  const messageId = normaliseMessageId(m.message_id ?? m.headers["message-id"] ?? null);
+  if (messageId) {
+    const seen = (await sql.query(`SELECT 1 FROM inbound WHERE message_id = $1 LIMIT 1`, [messageId])) as unknown[];
+    if (seen.length > 0) return { stored: false, duplicate: true, route: { run_id: null, guest_id: null, method: "unmatched" }, outcome: "duplicate" };
+  }
   const route = await routeInbound(sql, m);
   const cleaned = stripQuoted(m.text);
   const auto = isAutoReply(m);
-  const classification = auto || !route.guest_id ? null : await classifyReply(cleaned);
-  const outcome = auto ? "ignored_auto_reply" : route.guest_id ? null : "unmatched";
+  const classification = route.guest_id ? await classifyReply(cleaned) : null;
+  const verdict = autoReplyVerdict(auto, classification);
+  const outcome = !route.guest_id ? "unmatched" : verdict === "discard_auto_reply" ? "ignored_auto_reply" : null;
+  if (auto && verdict === "process" && route.run_id) {
+    await Q.qLog(sql, route.run_id, [{ level: "info", message: `Auto-reply markers on a message from ${route.guest_id}, but it carries an RSVP signal (${classification?.intent}); processed normally` }]);
+  }
   const inserted = (await Q.qInsertInbound(sql, [
     {
       provider_msg_id: m.provider_msg_id,
+      message_id: messageId,
       run_id: route.run_id,
-      guest_id: auto ? null : route.guest_id,
+      guest_id: verdict === "discard_auto_reply" ? null : route.guest_id,
       source,
       from_addr: m.from,
       to_addr: m.to.join(", "),
@@ -160,7 +204,7 @@ export async function ingestInbound(sql: Sql, m: InboundMail, source: "email" | 
     },
   ])) as unknown[];
   if (inserted.length === 0) return { stored: false, duplicate: true, route, outcome: "duplicate" };
-  if (route.method === "unmatched" && !auto) {
+  if (route.method === "unmatched") {
     await Q.qLog(sql, null, [{ level: "warn", message: `Unmatched inbound email from ${m.from}: "${m.subject}"`, meta: { provider_msg_id: m.provider_msg_id } }]);
   }
   return { stored: true, duplicate: false, route, outcome: outcome ?? "queued" };

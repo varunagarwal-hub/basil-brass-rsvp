@@ -2,7 +2,7 @@
 // src/db/schema.sql is a human-readable copy; a test keeps the two identical.
 
 /** Bump when SCHEMA changes; cold starts skip DDL when the stored version matches. */
-export const SCHEMA_VERSION = "6";
+export const SCHEMA_VERSION = "7";
 
 export const SCHEMA: string[] = [
   `CREATE TABLE IF NOT EXISTS app_meta (
@@ -124,6 +124,10 @@ $fn$ LANGUAGE plpgsql`,
   processed_at     TIMESTAMPTZ
 )`,
   `CREATE INDEX IF NOT EXISTS inbound_pending_idx ON inbound (run_id, received_at) WHERE processed_at IS NULL`,
+  // RFC Message-ID: the cross-channel dedupe key (a reply seen by both the Resend webhook and
+  // Gmail IMAP is stored once).
+  `ALTER TABLE inbound ADD COLUMN IF NOT EXISTS message_id TEXT`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS inbound_message_id_uq ON inbound (message_id) WHERE message_id IS NOT NULL`,
 
   `CREATE TABLE IF NOT EXISTS run_log (
   id          BIGSERIAL PRIMARY KEY,
