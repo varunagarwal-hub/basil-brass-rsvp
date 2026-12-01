@@ -34,7 +34,7 @@ async function post(p: string, init: RequestInit) {
   return { status: res.status, body, json, ms: Date.now() - t, type: res.headers.get("content-type") ?? "" };
 }
 
-const SCENARIO = "G001 | ATTENDING | 0\nG002 | ATTENDING | 1\nG003 | DECLINED | 0\nG004 | NO_REPLY | 0\nG005 | WAITLISTED | 0\nG006 | DECLINED | 0\nG007 | ATTENDING | 2\nG008 | WAITLISTED | 0\n\nTOTAL HEADCOUNT: 6\n\nDIETARY REQUIREMENTS:\nNUT ALLERGY: 1\nVEGETARIAN: 1";
+const SCENARIO = "G001 | ATTENDING | 1\nG002 | ATTENDING | 2\nG003 | DECLINED | 0\nG004 | NO_REPLY | 0\nG005 | WAITLISTED | 0\nG006 | DECLINED | 0\nG007 | ATTENDING | 3\nG008 | WAITLISTED | 0\n\nTOTAL HEADCOUNT: 6\n\nDIETARY REQUIREMENTS:\nNUT ALLERGY: 1\nVEGETARIAN: 1";
 
 async function main() {
   console.log(`Smoke test → ${BASE}\n`);

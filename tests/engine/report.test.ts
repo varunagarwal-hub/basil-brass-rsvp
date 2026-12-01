@@ -61,7 +61,7 @@ describe("buildReport", () => {
 
   it("prints NONE when nobody attending has dietary needs", () => {
     const s = applyReply(startRun(makeInput([{ id: "G1" }]), T0), "G1", yes(0), min(1)).state;
-    expect(buildReport(s).report).toBe("G1 | ATTENDING | 0\n\nTOTAL HEADCOUNT: 1\n\nDIETARY REQUIREMENTS:\nNONE");
+    expect(buildReport(s).report).toBe("G1 | ATTENDING | 1\n\nTOTAL HEADCOUNT: 1\n\nDIETARY REQUIREMENTS:\nNONE");
   });
 
   it("at t=0 every guest is NO_REPLY and the total is 0", () => {

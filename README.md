@@ -100,7 +100,7 @@ stored as unmatched, never dropped.
 Host email subject `[EV-01] Final headcount`; the body is exactly:
 
 ```
-G001 | ATTENDING | 1
+G001 | ATTENDING | 2
 G002 | DECLINED | 0
 G003 | WAITLISTED | 0
 G004 | NO_REPLY | 0
@@ -111,7 +111,8 @@ DIETARY REQUIREMENTS:
 VEGETARIAN: 2
 ```
 
-One line per guest in roster order, ` | ` separators, only the four labels. The same block is
+One line per guest in roster order, ` | ` separators, only the four labels; the number is the
+seats that guest's party takes (see *Design decisions*). The same block is
 returned by the API (`report`), as `lines[]`, as structured JSON (`guests[]`,
 `total_headcount`, `dietary{}`), as `text/plain` (send `Accept: text/plain`), at
 `/api/run/:id/report.txt`, and rendered byte-identically on the dashboard. Every email the
@@ -142,12 +143,27 @@ plain-English `message` that says whether the host could be notified. No endpoin
 
 These are judgement calls, made deliberately.
 
-**The `| 2` field is ambiguous; the default is plus-ones.** `G001 | ATTENDING | 2` can be read as
-the number of people the guest brings or the seats their party takes; both readings survive the
-brief's example. Plus-ones is the default because the brief describes the total as
-"including plus-ones", which reads as adding them to the guests. `HEADCOUNT_FIELD_MODE` in
-`src/config.ts` switches to `total_seats`; it changes only the per-line number, never
-`TOTAL HEADCOUNT`. Both modes are tested. Non-attending lines print `0` in both.
+**The `| 2` field is never defined; we read it as the guest's seats (we changed the default).**
+`G001 | ATTENDING | 2` could be the people a guest brings or the seats their party takes, and
+both readings survive the brief's example. We first defaulted to plus-ones, then moved the
+default to **total seats** after re-reading the brief: the case study's canonical reply is
+"will bring my wife" — one plus-one, two seats — and the example line is exactly
+`G001 | ATTENDING | 2`; the email is titled *Final headcount*, so each line is that guest's
+headcount; and `ATTENDING | 0` for a guest coming alone would read as nobody attending. Now a
+guest alone is `| 1`, a guest with one plus-one is `| 2`, and `WAITLISTED`, `DECLINED` and
+`NO_REPLY` are `| 0` because they occupy no seats. `TOTAL HEADCOUNT` did not change: it is
+still the sum of (1 + plus-ones) over attending guests, which is now simply the sum of the
+lines (checked against the live dry run: 5 before, 5 after; G001 became 3, G007 became 2).
+`HEADCOUNT_FIELD_MODE` in `src/config.ts` keeps the other reading one line away
+(`"plus_ones"`), and both modes are tested. Runs that closed before the change keep the report
+they actually emailed.
+
+**The chase rhythm is the host's, not ours.** `reminder_gap_minutes` and `rsvp_window_minutes`
+come from the uploaded file. The template's 15/45 is a demo-speed setting so a full lifecycle
+can be watched in under an hour; a real event would use day-scale values (e.g. 1440/4320) and
+the same code would chase once a day. The anti-nuisance guarantees hold whatever the numbers:
+never more than two reminders, never after the window closes, never to a declined or opted-out
+guest, and `List-Unsubscribe` on every guest email.
 
 **Only four labels exist, so `OPTED_OUT` and `UNCLEAR_FINAL` both report as `DECLINED`.**
 Internally there are six states (`PENDING`, `CLARIFY_SENT`, `CONFIRMED_YES`, `CONFIRMED_NO`,

@@ -1,12 +1,14 @@
 // Global, side-effect-free configuration constants.
 
 /**
- * The brief's `G001 | ATTENDING | 2` is ambiguous: the number may be the plus-ones a
- * guest brings, or the total seats their party takes. Default is plus-ones (see README,
- * "Design decisions"). Flipping this changes only the per-line number, never
- * TOTAL HEADCOUNT.
+ * The brief's `G001 | ATTENDING | 2` never defines the number. It is read as the seats the
+ * guest's party takes (guest + plus-ones): the case study's canonical reply is "will bring my
+ * wife" (two seats), the email is a headcount, and "ATTENDING | 0" for a guest coming alone
+ * would read as nobody attending. Non-attending lines are 0. TOTAL HEADCOUNT is the same in
+ * both modes (the sum of the per-line numbers here). To report plus-ones instead, set
+ * "plus_ones" — see README, "Design decisions".
  */
-export const HEADCOUNT_FIELD_MODE: "plus_ones" | "total_seats" = "plus_ones";
+export const HEADCOUNT_FIELD_MODE: "plus_ones" | "total_seats" = "total_seats";
 
 /** Maximum reminders per guest, ever. */
 export const MAX_REMINDERS = 2;

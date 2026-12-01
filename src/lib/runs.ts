@@ -560,7 +560,9 @@ export async function loadRunPayload(runId: string, base: string): Promise<{ sta
     mode: run.mode,
     base,
     state,
-    report: run.final_report ? { ...report, report: run.final_report } : report,
+    // A closed run reports exactly what the host was emailed — even if the headcount-field
+    // setting has changed since — so `report` and `lines` always agree.
+    report: run.final_report ? { ...report, report: run.final_report, lines: run.final_report.split("\n\n")[0].split("\n") } : report,
     warnings: validation.warnings ?? [],
     message:
       run.status === "CLOSED"

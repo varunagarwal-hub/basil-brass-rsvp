@@ -98,7 +98,7 @@ describe("replies", () => {
     expect(r.outbound.map((o) => o.kind)).toEqual(["got_reply"]);
     expect(r.state.guests[0]).toMatchObject({ state: "CONFIRMED_YES", confirmed_at: min(20), opted_out: true });
     // Seated by the time of the new yes: B (min 10) wins the single seat.
-    expect(buildReport(r.state).lines).toEqual(["OPT | WAITLISTED | 0", "B | ATTENDING | 0"]);
+    expect(buildReport(r.state).lines).toEqual(["OPT | WAITLISTED | 0", "B | ATTENDING | 1"]);
   });
 
   it("re-consent allows the closing seat/waitlist email but never a reminder", () => {
@@ -145,7 +145,7 @@ describe("replies", () => {
     s = applyReply(s, "STEADY", yes(), min(10)).state;
     s = applyReply(s, "FLIP", yes(), min(30)).state;
     expect(s.guests[0].confirmed_at).toBe(min(30));
-    expect(buildReport(s).lines).toEqual(["FLIP | WAITLISTED | 0", "STEADY | ATTENDING | 0"]);
+    expect(buildReport(s).lines).toEqual(["FLIP | WAITLISTED | 0", "STEADY | ATTENDING | 1"]);
   });
 
   it("YES → YES update keeps the original confirmation time but takes new details", () => {

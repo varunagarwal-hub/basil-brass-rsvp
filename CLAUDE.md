@@ -25,7 +25,7 @@ POSTs input files and checks the response.
 6. Report format is exact: ` | ` separators (space-pipe-space), original roster order, and
    only these four labels — `ATTENDING`, `DECLINED`, `WAITLISTED`, `NO_REPLY`.
 7. `HEADCOUNT_FIELD_MODE` in `src/config.ts` flips the third field between `plus_ones` and
-   `total_seats`. Both paths stay tested. Default is `plus_ones`.
+   `total_seats`. Both paths stay tested. Default is `total_seats` (changed 1 Dec; see README).
 8. Maximum **two reminders** per guest, ever. Clarification is a separate counter and
    happens **once**.
 9. Declined and opted-out guests are never emailed again.
@@ -78,7 +78,7 @@ returns the bare block. Whatever the grading script asserts on, it is present.
 
 These are deliberate. Keep them in the README's "Design decisions" section.
 
-- The `| 2` field is ambiguous in the brief; default to plus-ones, behind a config flag.
+- The `| 2` field is ambiguous in the brief; default is total seats (moved from plus-ones on 1 Dec), behind a config flag.
 - `OPTED_OUT` and `UNCLEAR_FINAL` both map to `DECLINED` — the brief defines only four labels.
 - Parties are atomic; allocation is first-fit.
 - The caterer is never emailed, despite the case study.

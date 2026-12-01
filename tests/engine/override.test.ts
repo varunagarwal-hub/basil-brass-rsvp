@@ -15,7 +15,7 @@ describe("host override", () => {
     expect(r.outbound).toEqual([]);
     expect(r.before.state).toBe("CLARIFY_SENT");
     expect(r.after).toMatchObject({ state: "CONFIRMED_YES", plus_ones: 1, confirmed_at: min(4) });
-    expect(buildReport(r.state).lines).toEqual(["A | ATTENDING | 1", "B | ATTENDING | 0", "C | NO_REPLY | 0"]);
+    expect(buildReport(r.state).lines).toEqual(["A | ATTENDING | 2", "B | ATTENDING | 1", "C | NO_REPLY | 0"]);
   });
 
   it("a guest who never replied (told the host by phone) is timed by the override", () => {
@@ -51,7 +51,7 @@ describe("host override", () => {
     if (!r.ok) return;
     s = r.state;
     const c = closeRun(s);
-    expect(c.report.lines[0]).toBe("A | ATTENDING | 0");
+    expect(c.report.lines[0]).toBe("A | ATTENDING | 1");
     expect(c.outbound.filter((o) => o.guest_id === "A")).toEqual([]);
   });
 

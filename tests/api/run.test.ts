@@ -45,13 +45,13 @@ const b64 = (name: string, key = "file", extra: Record<string, unknown> = {}) =>
 });
 
 const SCENARIO_REPORT = [
-  "G001 | ATTENDING | 0",
-  "G002 | ATTENDING | 1",
+  "G001 | ATTENDING | 1",
+  "G002 | ATTENDING | 2",
   "G003 | DECLINED | 0",
   "G004 | NO_REPLY | 0",
   "G005 | WAITLISTED | 0",
   "G006 | DECLINED | 0",
-  "G007 | ATTENDING | 2",
+  "G007 | ATTENDING | 3",
   "G008 | WAITLISTED | 0",
   "",
   "TOTAL HEADCOUNT: 6",
@@ -146,7 +146,7 @@ describe("response shape", () => {
     expect(r.json?.report).toBe(SCENARIO_REPORT);
     expect(r.json?.total_headcount).toBe(6);
     expect(r.json?.dietary).toEqual({ "NUT ALLERGY": 1, VEGETARIAN: 1 });
-    expect((r.json?.lines as string[])[0]).toBe("G001 | ATTENDING | 0");
+    expect((r.json?.lines as string[])[0]).toBe("G001 | ATTENDING | 1");
     expect((r.json?.guests as { guest_id: string; status: string; vip: boolean }[])[6]).toMatchObject({ guest_id: "G007", status: "ATTENDING", vip: true, plus_ones: 2, total_seats: 3 });
   });
 
@@ -165,7 +165,7 @@ describe("response shape", () => {
   it("mode=direct via query, JSON replies array", async () => {
     const r = await call(runPOST, b64("valid-basic", "file", { mode: "direct", replies: [{ guest_id: "G002", reply_text: "yes! 2 of us, both vegan" }, { guest_id: "nope", reply_text: "yes" }] }));
     expect(r.json?.mode).toBe("direct");
-    expect(r.json?.lines).toEqual(["G001 | NO_REPLY | 0", "G002 | ATTENDING | 1", "G003 | NO_REPLY | 0", "G004 | NO_REPLY | 0"]);
+    expect(r.json?.lines).toEqual(["G001 | NO_REPLY | 0", "G002 | ATTENDING | 2", "G003 | NO_REPLY | 0", "G004 | NO_REPLY | 0"]);
     expect(r.json?.dietary).toEqual({ VEGAN: 2 });
     expect((r.json?.warnings as { code: string }[]).map((w) => w.code)).toContain("REPLY_UNKNOWN_GUEST");
   });
