@@ -250,14 +250,19 @@ folded into the dataset automatically, so production disagreement becomes eval d
 part of `npm test` and never gates a deploy (it costs API calls); it exits non-zero below 0.90
 intent accuracy.
 
-| 59 cases (1 Dec 2026) | gemini-3.8-flash | keywords only |
+| 62 cases (1 Dec 2026, latest run) | gemini-3.8-flash | keywords only |
 |---|---|---|
-| Intent accuracy | **98.3%** | 88.1% |
+| Intent accuracy | **96.8%** | 88.7% |
 | Recall, DECLINED | 90.9% | 72.7% |
-| Plus-ones exact | 100% | 88.9% |
-| Dietary tag recall | 100% | 93.3% |
-| Fell back to keywords | 1/59 (the empty reply, by design) | — |
-| Mean latency | 3.0 s | 1 ms |
+| Plus-ones exact | 96.6% | 89.7% |
+| Dietary tag recall | 100% | 93.8% |
+| Fell back to keywords | 4/62 (1 empty reply by design, 3 timeouts the fallback caught) | — |
+| Mean latency | 6.0 s | 1 ms |
+
+The first real run (before the `responseSchema` fix) passed its gate at 94.9% while **14 of 59
+replies — about 1 in 4 — had silently fallen back to keywords**; that is the finding that
+justified the eval. Gemini's latency varies through the day (3.0 s mean in one run, 6.0 s in
+another), which is exactly why the keyword fallback sits permanently behind it.
 
 ## Operating it
 
@@ -318,6 +323,21 @@ npm run cleanup      # list test runs (example.com events); add -- --yes to dele
 `test:db` refuses to run against the production database. It once shared it: the live cron tick
 picked up the tests' open runs and emailed their made-up addresses. That is why it now has its
 own branch.
+
+## Demo video
+
+`video/` (its own `package.json`, never installed by Vercel) records the demo footage against
+the live site with Playwright — 1280×720, one clip per segment, a drawn cursor, real
+drag-and-drop uploads — and assembles it with ffmpeg:
+
+```bash
+cd video && npm install
+npm run record                                       # segments -> out/segments, out/manifest.json
+npm run assemble                                     # silent cut -> out/basil-brass-demo.mp4
+node assemble.mjs --inbox inbox.mp4 --audio voice.m4a  # splice the inbox capture and voiceover
+```
+
+The narration script, timed to the cut, is `docs/NARRATION.md`.
 
 ## Known limits
 
