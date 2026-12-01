@@ -24,6 +24,7 @@ if (prod && host(test) === host(prod)) {
   console.error("Refusing to run: TEST_DATABASE_URL points at the production database host.");
   process.exit(1);
 }
-const env = { ...process.env, TEST_DATABASE_URL: test, DATABASE_URL: test };
+// IMAP_DISABLED: tests never log in to a real inbox (the close forces an inbox poll).
+const env = { ...process.env, TEST_DATABASE_URL: test, DATABASE_URL: test, IMAP_DISABLED: "1" };
 const r = spawnSync(process.execPath, ["./node_modules/vitest/vitest.mjs", "run", "tests/db", "--no-file-parallelism"], { stdio: "inherit", env });
 process.exit(r.status ?? 1);

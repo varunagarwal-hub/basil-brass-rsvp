@@ -72,7 +72,15 @@ once a day), by the dashboard every 5 s, and by a "Run tick now" button. It is i
 2. **Chase** — invites, then reminders after `reminder_gap_minutes` of silence, never more than
    two, never after the window closes.
 3. **Close** — allocate seats, send one `ESCALATION [Gxxx]` per unreplied VIP, the host's
-   `Final headcount`, seat confirmations and waitlist notices.
+   `Final headcount`, seat confirmations and waitlist notices. The close never runs on stale
+   inbox state and never loses a reply: under the run's lease it polls Gmail (ignoring the
+   45 s throttle), applies every pending reply, allocates, then commits state, closing emails
+   and `CLOSED` in one transaction. That transaction's first statement locks the run row
+   (reply inserts take a shared lock on it, so none can be stored mid-close) and its last
+   statement aborts the close if any reply is still unprocessed — the close is then redone
+   with it applied. A reply that arrives after the close commits is recorded as late, visibly.
+   Inbox replies are timed by Gmail's own receipt time (IMAP `INTERNALDATE`), not the
+   sender-controlled `Date:` header.
 4. **Deliver** — drain the outbox.
 
 Concurrency without locks (the Neon HTTP driver has no sessions): a **lease column** on each

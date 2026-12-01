@@ -165,7 +165,7 @@ d("live lifecycle against Postgres", () => {
     const final = fake.sent.find((m) => m.subject === "[EV-T1] Final headcount")!;
     expect(final.to).toBe("host@bb-test.co");
     expect(final.text).toBe(run?.final_report);
-    expect(final.text).toBe("A | ATTENDING | 1\nB | DECLINED | 0\nC | NO_REPLY | 0\nX | NO_REPLY | 0\n\nTOTAL HEADCOUNT: 2\n\nDIETARY REQUIREMENTS:\nVEGAN: 1");
+    expect(final.text).toBe("A | ATTENDING | 2\nB | DECLINED | 0\nC | NO_REPLY | 0\nX | NO_REPLY | 0\n\nTOTAL HEADCOUNT: 2\n\nDIETARY REQUIREMENTS:\nVEGAN: 1");
     expect(fake.sent.find((m) => m.subject.includes("You're confirmed"))?.to).toBe("asha@bb-test.co");
     // Nobody declined or opted out is mailed at close; the example.com guest is simulated.
     expect(fake.sent.map((m) => m.to)).not.toContain("bala@bb-test.co");

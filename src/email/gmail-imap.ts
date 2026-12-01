@@ -181,7 +181,8 @@ export class GmailImapSource implements InboundSource {
               "in-reply-to": parsed.inReplyTo ?? headers["in-reply-to"] ?? "",
               references: Array.isArray(parsed.references) ? parsed.references.join(" ") : (parsed.references ?? headers.references ?? ""),
             },
-            received_at: (parsed.date ?? new Date()).getTime(),
+            // Gmail's own receipt time (IMAP INTERNALDATE), not the sender-controlled Date: header.
+            received_at: arrived,
           };
           if (!isRsvpRelated(mail, relevance, process.env.RESEND_INBOUND_DOMAIN)) {
             result.skipped++;

@@ -3,6 +3,7 @@
 import { customAlphabet } from "nanoid";
 import { HEADCOUNT_FIELD_MODE } from "@/config";
 import { applySendBudget, sendBudget } from "./budget";
+import { gmailImap } from "@/email/gmail-imap";
 import { isReservedAddress } from "@/engine/address";
 import { applyReply, planOutreach, startRun } from "@/engine/lifecycle";
 import { parseWorkbook } from "@/engine/parse";
@@ -16,6 +17,13 @@ import { db, type Sql } from "@/db/client";
 import * as Q from "@/db/queries";
 import type { ExtractedInput } from "./input";
 import { invalidPayload, validPayload, type RunPayload } from "./payload";
+
+type InboxPoller = (sql: Sql, opts: { force?: boolean }) => Promise<unknown>;
+let inboxPoller: InboxPoller = (sql, opts) => gmailImap.poll(sql, { ...opts, budgetMs: 25_000 });
+/** Tests swap in a fake inbox. */
+export function setInboxPoller(p: InboxPoller) {
+  inboxPoller = p;
+}
 
 const GUEST_KINDS = new Set(["invite", "reminder", "clarify", "got_reply", "seat_confirm", "waitlist"]);
 
@@ -410,6 +418,10 @@ export async function purgeNonRsvpInbound(sql: Sql, runId: string): Promise<numb
 export interface ProcessSummary {
   run_id: string;
   skipped?: string;
+  /** The forced inbox poll taken just before a close. */
+  inbox_poll?: unknown;
+  /** How many times a close was redone because a reply landed mid-close. */
+  close_retries?: number;
   replies_applied: number;
   queued: Record<string, number>;
   closed: boolean;
@@ -420,7 +432,7 @@ export async function processRun(
   runId: string,
   now: number,
   owner: string,
-  opts: { forceClose?: boolean; waitForLeaseMs?: number } = {},
+  opts: { forceClose?: boolean; waitForLeaseMs?: number; __beforeCommit?: () => Promise<void> } = {},
 ): Promise<ProcessSummary> {
   const summary: ProcessSummary = { run_id: runId, replies_applied: 0, queued: {}, closed: false };
   // Processing a run takes a second or two; 45s bounds how long a crashed worker can block it.
@@ -432,6 +444,9 @@ export async function processRun(
   }
   if (!claimed) return { ...summary, skipped: "leased" };
   try {
+    // The close is retried (at most 3 times) if a reply lands between reading the pending
+    // replies and committing the close: see CLOSE_GUARD below.
+    for (let attempt = 1; ; attempt++) {
     const run = await Q.getRun(sql, runId);
     if (!run || run.status !== "OPEN" || run.mode !== "live" || !run.state) return { ...summary, skipped: run ? `status ${run.status}` : "missing" };
     let state = run.state;
@@ -440,6 +455,12 @@ export async function processRun(
       // Test harness: pull the window shut now. Replies already received still count.
       state = { ...state, closes_at: now };
       forced = true;
+    }
+    const closing = !state.closed && now >= state.closes_at;
+    if (closing && attempt === 1) {
+      // Never close on stale inbox state: pull Gmail now, ignoring the 45 s throttle.
+      const polled = await inboxPoller(sql, { force: true }).catch((e: Error) => ({ error: e.message }));
+      summary.inbox_poll = polled;
     }
     const outbound: { o: Outbound; at: number }[] = [];
     const inboundMarks: ReturnType<typeof Q.qMarkInboundProcessed>[] = [];
@@ -500,21 +521,36 @@ export async function processRun(
 
     if (forced) logs.unshift({ level: "warn", message: "Window force-closed from the test harness" });
     const changed = summary.replies_applied > 0 || rows.length > 0 || summary.closed || inboundMarks.length > 0 || forced;
+    if (opts.__beforeCommit) await opts.__beforeCommit(); // tests: inject a mid-close reply
     if (changed) {
-      await Q.atomically(sql, [
-        Q.qUpdateRunState(sql, runId, run.version, { state, status: state.closed ? "CLOSED" : "OPEN", closed_at: closedAt, final_report: finalReport }),
-        forced ? sql.query(`UPDATE runs SET closes_at = $2 WHERE id = $1`, [runId, new Date(state.closes_at).toISOString()]) : null,
-        Q.qUpsertGuests(sql, runId, state.guests, labelsOf(state)),
-        Q.qInsertOutbox(sql, runId, rows),
-        ...inboundMarks,
-        Q.qLog(sql, runId, logs),
-      ]);
+      try {
+        await Q.atomically(sql, [
+          // First statement: locks the run row. Inbound inserts take a FOR SHARE lock on the
+          // same row, so from here until commit no reply for this run can be stored.
+          Q.qUpdateRunState(sql, runId, run.version, { state, status: state.closed ? "CLOSED" : "OPEN", closed_at: closedAt, final_report: finalReport }),
+          forced ? sql.query(`UPDATE runs SET closes_at = $2 WHERE id = $1`, [runId, new Date(state.closes_at).toISOString()]) : null,
+          Q.qUpsertGuests(sql, runId, state.guests, labelsOf(state)),
+          Q.qInsertOutbox(sql, runId, rows),
+          ...inboundMarks,
+          Q.qLog(sql, runId, logs),
+          // CLOSE_GUARD, last: a reply stored after we listed the pending ones (but before we
+          // took the lock) is still unprocessed here — abort the whole close and redo it.
+          summary.closed ? Q.qCloseGuard(sql, runId) : null,
+        ]);
+      } catch (e) {
+        if (summary.closed && /division by zero/i.test((e as Error).message) && attempt < 3) {
+          Object.assign(summary, { replies_applied: 0, queued: {}, closed: false, close_retries: attempt });
+          continue;
+        }
+        throw e;
+      }
     }
     if (purgeOnClose) {
       const purged = await purgeNonRsvpInbound(sql, runId).catch(() => 0);
       if (purged > 0) await Promise.resolve(Q.qLog(sql, runId, [{ level: "info", message: `Purged ${purged} stored message(s) that carried no RSVP signal` }])).catch(() => undefined);
     }
     return summary;
+    }
   } finally {
     await Q.releaseLease(sql, runId, owner).catch(() => undefined);
   }

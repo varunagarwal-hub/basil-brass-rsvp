@@ -184,28 +184,38 @@ export async function ingestInbound(sql: Sql, m: InboundMail, source: "email" | 
   if (auto && verdict === "process" && route.run_id) {
     await Q.qLog(sql, route.run_id, [{ level: "info", message: `Auto-reply markers on a message from ${route.guest_id}, but it carries an RSVP signal (${classification?.intent}); processed normally` }]);
   }
-  const inserted = (await Q.qInsertInbound(sql, [
-    {
-      provider_msg_id: m.provider_msg_id,
-      message_id: messageId,
-      run_id: route.run_id,
-      guest_id: verdict === "discard_auto_reply" ? null : route.guest_id,
-      source,
-      from_addr: m.from,
-      to_addr: m.to.join(", "),
-      subject: m.subject,
-      body: m.text.slice(0, 20_000),
-      cleaned: cleaned.slice(0, 5_000),
-      match_method: route.method,
-      classification,
-      outcome,
-      received_at: m.received_at,
-      processed_at: outcome ? m.received_at : null,
-    },
-  ])) as unknown[];
-  if (inserted.length === 0) return { stored: false, duplicate: true, route, outcome: "duplicate" };
+  const row: Q.InboundInsert = {
+    provider_msg_id: m.provider_msg_id,
+    message_id: messageId,
+    run_id: route.run_id,
+    guest_id: verdict === "discard_auto_reply" ? null : route.guest_id,
+    source,
+    from_addr: m.from,
+    to_addr: m.to.join(", "),
+    subject: m.subject,
+    body: m.text.slice(0, 20_000),
+    cleaned: cleaned.slice(0, 5_000),
+    match_method: route.method,
+    classification,
+    outcome,
+    received_at: m.received_at,
+    processed_at: outcome ? m.received_at : null,
+  };
+  let storedOutcome: string | null = outcome;
+  if (route.run_id) {
+    // Serialised against the run's close (see insertRoutedInbound).
+    const ins = await Q.insertRoutedInbound(sql, { ...row, run_id: route.run_id });
+    if (!ins) return { stored: false, duplicate: true, route, outcome: "duplicate" };
+    storedOutcome = ins.outcome;
+    if (storedOutcome === "ignored_after_close") {
+      await Q.qLog(sql, route.run_id, [{ level: "warn", message: `Reply from ${route.guest_id ?? m.from} arrived after the window closed; recorded, not applied`, meta: { provider_msg_id: m.provider_msg_id } }]);
+    }
+  } else {
+    const inserted = (await Q.qInsertInbound(sql, [row])) as unknown[];
+    if (inserted.length === 0) return { stored: false, duplicate: true, route, outcome: "duplicate" };
+  }
   if (route.method === "unmatched") {
     await Q.qLog(sql, null, [{ level: "warn", message: `Unmatched inbound email from ${m.from}: "${m.subject}"`, meta: { provider_msg_id: m.provider_msg_id } }]);
   }
-  return { stored: true, duplicate: false, route, outcome: outcome ?? "queued" };
+  return { stored: true, duplicate: false, route, outcome: storedOutcome ?? "queued" };
 }

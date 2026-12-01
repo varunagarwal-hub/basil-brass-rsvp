@@ -236,6 +236,57 @@ export function qInsertInbound(sql: Sql, rows: InboundInsert[]): Q | null {
   );
 }
 
+/**
+ * Last statement of a closing transaction. Errors (division by zero) — rolling the whole
+ * close back — if any reply for the run is still unprocessed. Runs after the transaction's
+ * first statement has locked the run row, so no new reply can be stored while it runs.
+ */
+export function qCloseGuard(sql: Sql, runId: string): Q {
+  return sql.query(
+    `SELECT 1 / (CASE WHEN EXISTS (SELECT 1 FROM inbound WHERE run_id = $1 AND processed_at IS NULL) THEN 0 ELSE 1 END) AS close_guard`,
+    [runId],
+  );
+}
+
+/**
+ * Store a reply routed to a run, serialised against that run's close: takes FOR SHARE on the
+ * run row (blocked while a close holds it) and reads the run's status under that lock. While
+ * the run is OPEN the reply is stored pending; once the close has committed it is stored as
+ * ignored_after_close (recorded, visible, never silently lost). Returns null on a duplicate.
+ */
+export async function insertRoutedInbound(sql: Sql, r: InboundInsert & { run_id: string }): Promise<{ id: number; outcome: string | null } | null> {
+  const rows = (await sql.query(
+    `WITH r AS (SELECT status FROM runs WHERE id = $3 FOR SHARE)
+     INSERT INTO inbound (provider_msg_id, message_id, run_id, guest_id, source, from_addr, to_addr, subject, body, cleaned,
+       match_method, classification, outcome, received_at, processed_at)
+     SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb,
+            CASE WHEN r.status = 'OPEN' THEN $13 ELSE COALESCE($13, 'ignored_after_close') END,
+            $14,
+            CASE WHEN r.status = 'OPEN' THEN $15::timestamptz ELSE COALESCE($15::timestamptz, now()) END
+     FROM r
+     ON CONFLICT DO NOTHING
+     RETURNING id, outcome`,
+    [
+      r.provider_msg_id,
+      r.message_id ?? null,
+      r.run_id,
+      r.guest_id,
+      r.source,
+      r.from_addr,
+      r.to_addr,
+      r.subject,
+      r.body,
+      r.cleaned,
+      r.match_method,
+      r.classification ? JSON.stringify(r.classification) : null,
+      r.outcome ?? null,
+      iso(r.received_at),
+      iso(r.processed_at ?? null),
+    ],
+  )) as { id: string; outcome: string | null }[];
+  return rows[0] ? { id: Number(rows[0].id), outcome: rows[0].outcome } : null;
+}
+
 export function qMarkInboundProcessed(sql: Sql, id: number, outcome: string, classification: Classification | null): Q {
   return sql.query(`UPDATE inbound SET processed_at = now(), outcome = $2, classification = COALESCE($3::jsonb, classification) WHERE id = $1`, [
     id,
