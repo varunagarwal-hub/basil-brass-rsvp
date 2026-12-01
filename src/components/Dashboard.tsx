@@ -370,6 +370,42 @@ function SendingControl({ runId, system, aborted, live, onDone }: { runId: strin
   );
 }
 
+function StatusStrip({ data }: { data: Activity }) {
+  const cls = data.inbound.map((i) => i.classification).filter(Boolean) as NonNullable<Activity["inbound"][number]["classification"]>[];
+  const gem = cls.filter((c) => c.source === "gemini").length;
+  const fb = cls.length - gem;
+  const reasons = new Map<string, number>();
+  for (const c of cls) {
+    if (c.source !== "fallback") continue;
+    const r = (c as { fallback_reason?: string }).fallback_reason?.replace(/:.*$/, "") ?? "keywords";
+    reasons.set(r, (reasons.get(r) ?? 0) + 1);
+  }
+  const topReason = [...reasons.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const by = (s: string) => data.outbox.filter((o) => o.status === s).length;
+  const items: { label: string; value: string; tone: "quiet" | "warn" | "bad"; title?: string }[] = [
+    { label: "classifier", value: cls.length ? `gemini ${gem} · fallback ${fb}` : "no replies yet", tone: fb > 0 && gem === 0 && cls.length > 0 ? "warn" : "quiet", title: topReason ? `most common fallback reason: ${topReason}` : undefined },
+    { label: "sent", value: String(by("sent")), tone: "quiet" },
+    { label: "queued", value: String(by("pending") + by("sending")), tone: data.system.sending_paused && by("pending") > 0 ? "warn" : "quiet" },
+    { label: "simulated", value: String(by("simulated")), tone: "quiet", title: "reserved test domains (example.com, .test…) or direct mode — recorded, never sent" },
+    { label: "throttled", value: String(by("throttled")), tone: by("throttled") ? "warn" : "quiet", title: "over the send budget — recorded, not sent" },
+    { label: "cancelled", value: String(by("cancelled")), tone: by("cancelled") ? "warn" : "quiet" },
+    { label: "failed", value: String(by("failed") + by("unknown") + by("capped")), tone: by("failed") + by("unknown") + by("capped") ? "bad" : "quiet" },
+    { label: "persisted", value: data.run.persisted ? `yes · ${data.inbound.length} replies, ${data.outbox.length} emails` : "NO", tone: data.run.persisted ? "quiet" : "bad" },
+    { label: "sending", value: data.system.sending_paused ? "PAUSED" : data.guest_mail_aborted ? "stopped for run" : "live", tone: data.system.sending_paused || data.guest_mail_aborted ? "bad" : "quiet" },
+  ];
+  return (
+    <div className="mb-7 flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2.5 font-mono text-[10.5px] text-muted" aria-label="System status for this run">
+      {items.map((it) => (
+        <span key={it.label} title={it.title} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          {it.tone !== "quiet" && <span className={`inline-block size-[6px] rounded-full ${it.tone === "bad" ? "bg-terracotta" : "bg-brass"}`} />}
+          <span className="uppercase tracking-[0.06em]">{it.label}</span>
+          <span className={it.tone === "bad" ? "text-terracotta" : it.tone === "warn" ? "text-brass" : "text-ink"}>{it.value}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 const PRESETS = ["Yes, count me in — 2 of us, both veg", "maybe, let me check", "Sorry, can't make it", "please stop emailing me", "haan aa raha hoon, +1"];
 
 function Harness({ runId, guests, live, onDone }: { runId: string; guests: ActivityGuest[]; live: boolean; onDone: () => Promise<void> }) {
@@ -603,6 +639,7 @@ export function Dashboard({ initial, runId }: { initial: Activity; runId: string
 
       {/* Main */}
       <main className="min-w-0 py-6">
+        {!invalid && <StatusStrip data={data} />}
         {invalid ? (
           <section>
             <div className="border-l-2 border-terracotta bg-surface px-5 py-4">
