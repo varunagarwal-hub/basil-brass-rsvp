@@ -124,9 +124,16 @@ export class GmailImapSource implements InboundSource {
 
         for (const uid of uids) {
           if (Date.now() - started > budget) break;
-          const msg = await client.fetchOne(String(uid), { uid: true, source: true }, { uid: true });
+          const msg = await client.fetchOne(String(uid), { uid: true, source: true, internalDate: true }, { uid: true });
           maxUid = Math.max(maxUid, uid);
           if (!msg || !msg.source) continue;
+          // IMAP SEARCH SINCE is day-granular: drop anything that arrived before the oldest
+          // open run began (it cannot be a reply to it), without parsing or storing it.
+          const arrived = msg.internalDate ? new Date(msg.internalDate).getTime() : Date.now();
+          if (arrived < since.getTime()) {
+            result.skipped++;
+            continue;
+          }
           result.fetched++;
           const parsed = await simpleParser(msg.source);
           const headers: Record<string, string> = {};

@@ -178,6 +178,13 @@ describe("replies", () => {
     expect(r.state.guests[0].state).toBe("PENDING");
   });
 
+  it("a message dated before the run started is ignored (seen live via the inbox poll)", () => {
+    const r = applyReply(fresh(), "A", yes(), T0 - 4 * 3600_000);
+    expect(r.outcome).toBe("ignored_before_start");
+    expect(r.state.guests[0].state).toBe("PENDING");
+    expect(r.outbound).toEqual([]);
+  });
+
   it("unknown guest is ignored, never a crash", () => {
     expect(applyReply(fresh(), "NOPE", yes(), min(1)).outcome).toBe("ignored_unknown_guest");
   });

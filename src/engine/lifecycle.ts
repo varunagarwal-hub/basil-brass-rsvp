@@ -98,6 +98,7 @@ export type ReplyOutcome =
   | "clarify_sent"
   | "unclear_final"
   | "ignored_after_close"
+  | "ignored_before_start"
   | "ignored_opted_out"
   | "ignored_unknown_guest"
   | "ignored_unclear_kept_answer"
@@ -127,6 +128,9 @@ export function applyReply(state: RunState, guestId: string, c: Classification, 
   const g0 = state.guests.find((g) => g.guest_id === guestId);
   if (!g0) return { state, outbound: [], outcome: "ignored_unknown_guest" };
   if (state.closed || at >= state.closes_at) return { state, outbound: [], outcome: "ignored_after_close" };
+  // A message from before this run began cannot be a reply to it (e.g. an old email from the
+  // same address picked up by the inbox poll).
+  if (at < state.started_at) return { state, outbound: [], outcome: "ignored_before_start" };
   // An opted-out guest who writes back saying they're coming has re-initiated contact:
   // they are counted and seated, and may receive replies to their own message
   // (acknowledgement, seat confirmation, waitlist). They are never chased again.
