@@ -2,7 +2,7 @@
 // src/db/schema.sql is a human-readable copy; a test keeps the two identical.
 
 /** Bump when SCHEMA changes; cold starts skip DDL when the stored version matches. */
-export const SCHEMA_VERSION = "4";
+export const SCHEMA_VERSION = "6";
 
 export const SCHEMA: string[] = [
   `CREATE TABLE IF NOT EXISTS app_meta (
@@ -80,8 +80,8 @@ export const SCHEMA: string[] = [
   sent_at          TIMESTAMPTZ,
   UNIQUE (run_id, key)
 )`,
-  `ALTER TABLE outbox DROP CONSTRAINT IF EXISTS outbox_status_check`,
-  `ALTER TABLE outbox ADD CONSTRAINT outbox_status_check CHECK (status IN ('pending', 'sending', 'sent', 'simulated', 'throttled', 'failed', 'unknown', 'capped'))`,
+  // One statement, so concurrent cold starts can't interleave the drop and the add.
+  `ALTER TABLE outbox DROP CONSTRAINT IF EXISTS outbox_status_check, ADD CONSTRAINT outbox_status_check CHECK (status IN ('pending', 'sending', 'sent', 'simulated', 'throttled', 'failed', 'unknown', 'capped', 'cancelled'))`,
   `CREATE INDEX IF NOT EXISTS outbox_pending_idx ON outbox (status, created_at) WHERE status IN ('pending', 'sending')`,
   `CREATE INDEX IF NOT EXISTS outbox_created_idx ON outbox (created_at)`,
   `CREATE INDEX IF NOT EXISTS outbox_msgid_idx ON outbox (provider_msg_id)`,
@@ -139,5 +139,46 @@ $fn$ LANGUAGE plpgsql`,
   bucket        TEXT PRIMARY KEY,
   count         INTEGER NOT NULL,
   window_start  TIMESTAMPTZ NOT NULL
+)`,
+
+  // Kill switch: global flags (sending_paused). Ticks, ingestion and classification keep
+  // running while paused; only the outbox stops draining.
+  `CREATE TABLE IF NOT EXISTS system_flags (
+  key         TEXT PRIMARY KEY,
+  value       JSONB NOT NULL,
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_by  TEXT
+)`,
+  // Per-run abort: queued guest emails are cancelled and no new ones are sent for the run.
+  `ALTER TABLE runs ADD COLUMN IF NOT EXISTS guest_mail_aborted BOOLEAN NOT NULL DEFAULT false`,
+
+  // Host overrides (audit trail) and the labelled corrections they produce for evals.
+  `CREATE TABLE IF NOT EXISTS overrides (
+  id              BIGSERIAL PRIMARY KEY,
+  run_id          TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  guest_id        TEXT NOT NULL,
+  actor           TEXT NOT NULL,
+  from_state      TEXT NOT NULL,
+  to_state        TEXT NOT NULL,
+  from_plus_ones  INTEGER NOT NULL,
+  to_plus_ones    INTEGER NOT NULL,
+  classification  JSONB,
+  reply_text      TEXT,
+  note            TEXT,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+)`,
+  `CREATE INDEX IF NOT EXISTS overrides_run_idx ON overrides (run_id, guest_id)`,
+  `CREATE TABLE IF NOT EXISTS corrections (
+  id                  BIGSERIAL PRIMARY KEY,
+  override_id         BIGINT REFERENCES overrides(id) ON DELETE SET NULL,
+  run_id              TEXT,
+  guest_id            TEXT,
+  reply_text          TEXT NOT NULL,
+  expected_intent     TEXT NOT NULL,
+  expected_plus_ones  INTEGER,
+  expected_dietary    JSONB,
+  predicted           JSONB,
+  note                TEXT,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
 )`,
 ];

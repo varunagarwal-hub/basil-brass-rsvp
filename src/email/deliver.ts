@@ -9,8 +9,11 @@ import * as Q from "@/db/queries";
 import { GmailProvider } from "./gmail";
 import type { MailProvider } from "./provider";
 import { renderBody } from "./templates";
+import { isSendingPaused } from "@/lib/flags";
 
 let provider: MailProvider = new GmailProvider();
+
+export const GUEST_MAIL_KINDS = ["invite", "reminder", "clarify", "got_reply", "seat_confirm", "waitlist"];
 
 /** Tests swap in a fake provider. */
 export function setMailProvider(p: MailProvider) {
@@ -27,6 +30,7 @@ export interface DeliverSummary {
   retry: number;
   capped: number;
   unknown: number;
+  paused?: boolean;
   skipped?: string;
 }
 
@@ -79,6 +83,7 @@ export async function deliverRun(sql: Sql, runId: string, opts: { limit?: number
   s.unknown = stale.length;
 
   if (!provider.configured()) return { ...s, skipped: "mail provider not configured" };
+  if (await isSendingPaused(sql)) return { ...s, skipped: "sending paused" };
 
   const pending = (await sql.query(
     `SELECT id, run_id, key, kind, guest_id, to_addr, subject, attempts FROM outbox
@@ -97,12 +102,20 @@ export async function deliverRun(sql: Sql, runId: string, opts: { limit?: number
   const errors = ((run.validation?.errors as Issue[] | undefined) ?? []) as Issue[];
 
   const work = async (row: OutboxRow) => {
-    // Claim. The WHERE clause is the idempotency guard; the trigger forbids guest mail for
-    // INVALID runs; the per-run cap bounds the blast radius of any single upload.
+    // Kill switch, checked before every claim: a pause mid-batch stops the very next send.
+    if (await isSendingPaused(sql)) {
+      s.paused = true;
+      return;
+    }
+    // Claim. The WHERE clause is the idempotency guard (and refuses guest mail for an aborted
+    // run); the trigger forbids guest mail for INVALID runs; the per-run cap bounds the blast
+    // radius of any single upload.
     const claimed = (await sql.query(
       `UPDATE outbox SET status = 'sending', claimed_until = now() + interval '2 minutes', attempts = attempts + 1
-       WHERE id = $1 AND status = 'pending' RETURNING id`,
-      [row.id],
+       WHERE id = $1 AND status = 'pending'
+         AND NOT (kind = ANY($2::text[]) AND EXISTS (SELECT 1 FROM runs r WHERE r.id = outbox.run_id AND r.guest_mail_aborted))
+       RETURNING id`,
+      [row.id, GUEST_MAIL_KINDS],
     )) as unknown[];
     if (claimed.length === 0) return;
 

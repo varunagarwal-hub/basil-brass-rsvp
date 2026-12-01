@@ -17,6 +17,8 @@ import * as Q from "@/db/queries";
 import type { ExtractedInput } from "./input";
 import { invalidPayload, validPayload, type RunPayload } from "./payload";
 
+const GUEST_KINDS = new Set(["invite", "reminder", "clarify", "got_reply", "seat_confirm", "waitlist"]);
+
 export const newRunId = customAlphabet("23456789abcdefghjkmnpqrstuvwxyz", 10);
 const newToken = customAlphabet("0123456789abcdefghijklmnopqrstuvwxyz", 14);
 
@@ -458,6 +460,11 @@ export async function processRun(
     }
 
     let rows = outbound.flatMap(({ o, at }) => toOutboxRows("live", [o], at));
+    if (run.guest_mail_aborted) {
+      // Guest emailing was aborted for this run: state still advances, guest mail is recorded
+      // as cancelled. Host emails (final report, escalations) still go.
+      rows = rows.map((r) => (GUEST_KINDS.has(r.kind) && r.status === "pending" ? { ...r, status: "cancelled" as const, simulated_reason: "run_aborted" } : r));
+    }
     if (rows.some((r) => r.status === "pending")) {
       const used = await Q.guestSendsUsed(sql, run.client_hash).catch(() => ({ clientHour: 0, clientDay: 0, globalDay: 0 }));
       const b = applySendBudget(rows, used);

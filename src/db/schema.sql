@@ -1,4 +1,4 @@
--- Basil & Brass RSVP — database schema (version 4).
+-- Basil & Brass RSVP — database schema (version 6).
 -- Generated from src/db/schema.ts by scripts/write-schema.ts; applied automatically on first DB touch.
 
 CREATE TABLE IF NOT EXISTS app_meta (
@@ -79,9 +79,7 @@ CREATE TABLE IF NOT EXISTS outbox (
   UNIQUE (run_id, key)
 );
 
-ALTER TABLE outbox DROP CONSTRAINT IF EXISTS outbox_status_check;
-
-ALTER TABLE outbox ADD CONSTRAINT outbox_status_check CHECK (status IN ('pending', 'sending', 'sent', 'simulated', 'throttled', 'failed', 'unknown', 'capped'));
+ALTER TABLE outbox DROP CONSTRAINT IF EXISTS outbox_status_check, ADD CONSTRAINT outbox_status_check CHECK (status IN ('pending', 'sending', 'sent', 'simulated', 'throttled', 'failed', 'unknown', 'capped', 'cancelled'));
 
 CREATE INDEX IF NOT EXISTS outbox_pending_idx ON outbox (status, created_at) WHERE status IN ('pending', 'sending');
 
@@ -142,4 +140,44 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   bucket        TEXT PRIMARY KEY,
   count         INTEGER NOT NULL,
   window_start  TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS system_flags (
+  key         TEXT PRIMARY KEY,
+  value       JSONB NOT NULL,
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_by  TEXT
+);
+
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS guest_mail_aborted BOOLEAN NOT NULL DEFAULT false;
+
+CREATE TABLE IF NOT EXISTS overrides (
+  id              BIGSERIAL PRIMARY KEY,
+  run_id          TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  guest_id        TEXT NOT NULL,
+  actor           TEXT NOT NULL,
+  from_state      TEXT NOT NULL,
+  to_state        TEXT NOT NULL,
+  from_plus_ones  INTEGER NOT NULL,
+  to_plus_ones    INTEGER NOT NULL,
+  classification  JSONB,
+  reply_text      TEXT,
+  note            TEXT,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS overrides_run_idx ON overrides (run_id, guest_id);
+
+CREATE TABLE IF NOT EXISTS corrections (
+  id                  BIGSERIAL PRIMARY KEY,
+  override_id         BIGINT REFERENCES overrides(id) ON DELETE SET NULL,
+  run_id              TEXT,
+  guest_id            TEXT,
+  reply_text          TEXT NOT NULL,
+  expected_intent     TEXT NOT NULL,
+  expected_plus_ones  INTEGER,
+  expected_dietary    JSONB,
+  predicted           JSONB,
+  note                TEXT,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
 );

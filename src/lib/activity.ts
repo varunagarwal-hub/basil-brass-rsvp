@@ -2,6 +2,7 @@
 // /api/run/:id/activity endpoint and the server-rendered dashboard page.
 import { db } from "@/db/client";
 import * as Q from "@/db/queries";
+import { getPauseState } from "./flags";
 import type { RunPayload } from "./payload";
 import { loadRunPayload } from "./runs";
 
@@ -61,6 +62,8 @@ export interface Activity {
   outbox: ActivityOut[];
   inbound: ActivityIn[];
   logs: { level: string; message: string; at: string | null }[];
+  system: { sending_paused: boolean; paused_at: string | null; paused_by: string | null };
+  guest_mail_aborted: boolean;
 }
 
 export async function loadActivity(id: string, base: string): Promise<{ status: number; data: Activity | null; message?: string }> {
@@ -69,7 +72,12 @@ export async function loadActivity(id: string, base: string): Promise<{ status: 
   const { payload, status, run } = await loadRunPayload(id, base);
   if (!payload || !run) return { status, data: null, message: `No run with id "${id}".` };
 
-  const [outbox, inbound, logs] = await Promise.all([Q.listOutbox(sql, id), Q.listInbound(sql, id), Q.listLogs(sql, id, 150)]);
+  const [outbox, inbound, logs, pause] = await Promise.all([
+    Q.listOutbox(sql, id),
+    Q.listInbound(sql, id),
+    Q.listLogs(sql, id, 150),
+    getPauseState(sql).catch(() => ({ paused: false, updated_at: null, updated_by: null })),
+  ]);
   const extra = new Map((run.state?.guests ?? []).map((g) => [g.guest_id, g]));
 
   return {
@@ -115,6 +123,8 @@ export async function loadActivity(id: string, base: string): Promise<{ status: 
         received_at: iso(i.received_at),
       })),
       logs: logs.map((l) => ({ level: String(l.level), message: String(l.message), at: iso(l.created_at) })),
+      system: { sending_paused: pause.paused, paused_at: pause.updated_at, paused_by: pause.updated_by },
+      guest_mail_aborted: Boolean(run.guest_mail_aborted),
     },
   };
 }

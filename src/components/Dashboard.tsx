@@ -137,6 +137,7 @@ const OUT_CHIP: Record<string, { label: string; cls: string }> = {
   failed: { label: "Failed", cls: "bg-terracotta-tint text-terracotta border-transparent" },
   capped: { label: "Capped", cls: "bg-terracotta-tint text-terracotta border-transparent" },
   unknown: { label: "Unknown", cls: "border-terracotta/50 text-terracotta" },
+  cancelled: { label: "Cancelled", cls: "border-line-strong text-faint line-through decoration-faint/60" },
 };
 
 const INTENT_COLOR: Record<string, string> = {
@@ -311,6 +312,61 @@ function GuestTable({ guests, now }: { guests: ActivityGuest[]; now: number }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+function SendingControl({ runId, system, aborted, live, onDone }: { runId: string; system: Activity["system"]; aborted: boolean; live: boolean; onDone: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const post = async (url: string, confirmText?: string) => {
+    if (confirmText && !window.confirm(confirmText)) return;
+    setBusy(true);
+    try {
+      await fetch(url, { method: "POST" });
+      await onDone();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const paused = system.sending_paused;
+  return (
+    <section className="mt-7 border-t border-line pt-5">
+      <div className="flex items-baseline justify-between">
+        <Label>Outbound email · all runs</Label>
+      </div>
+      <div className={`mt-1.5 flex items-center justify-between gap-2 rounded-[3px] border px-2.5 py-2 ${paused ? "border-terracotta/40 bg-terracotta-tint" : "border-line bg-surface"}`}>
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.06em]">
+          <span className={`inline-block size-[7px] rounded-full ${paused ? "bg-terracotta" : "bg-basil"}`} />
+          <span className={paused ? "text-terracotta" : "text-ink"}>{paused ? "Paused" : "Sending"}</span>
+        </span>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            paused
+              ? post("/api/admin/resume", "Resume sending for every run? Queued emails will start going out on the next tick.")
+              : post("/api/admin/pause", "Pause ALL outbound email? Queued emails stay queued; replies are still read and runs still close.")
+          }
+          className={`rounded-[3px] border px-2 py-0.5 text-[11.5px] font-medium disabled:opacity-50 ${paused ? "border-basil/40 bg-surface text-basil" : "border-terracotta/40 bg-surface text-terracotta"}`}
+        >
+          {paused ? "Resume" : "Pause all"}
+        </button>
+      </div>
+      {paused && <p className="mt-1.5 text-[11.5px] leading-snug text-muted">Kill switch on{system.paused_at ? ` since ${fmtTime(system.paused_at, false)} IST` : ""}. Emails queue but nothing is sent; ticks keep running.</p>}
+      <div className="mt-3">
+        {aborted ? (
+          <p className="font-mono text-[10.5px] text-terracotta">Guest email stopped for this run. Host emails still go.</p>
+        ) : live ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => post(`/api/run/${runId}/abort`, "Stop all guest email for THIS run? Queued guest emails are cancelled and none will be sent. Replies are still read and the host still gets the final report. This can't be undone.")}
+            className="text-[11.5px] text-muted underline decoration-line-strong underline-offset-2 hover:text-terracotta disabled:opacity-50"
+          >
+            Stop guest email for this run…
+          </button>
+        ) : null}
+      </div>
+    </section>
   );
 }
 
@@ -539,6 +595,8 @@ export function Dashboard({ initial, runId }: { initial: Activity; runId: string
             </div>
           ))}
         </dl>
+
+        {!invalid && <SendingControl runId={runId} system={data.system} aborted={data.guest_mail_aborted} live={open} onDone={refresh} />}
 
         {stale && <p className="mt-5 font-mono text-[10.5px] text-terracotta">Connection lost — retrying.</p>}
       </aside>

@@ -9,7 +9,7 @@ const iso = (ms: number | null | undefined) => (ms === null || ms === undefined 
 
 export type RunMode = "live" | "direct";
 export type RunStatus = "INVALID" | "OPEN" | "CLOSED";
-export type OutboxStatus = "pending" | "sending" | "sent" | "simulated" | "throttled" | "failed" | "unknown" | "capped";
+export type OutboxStatus = "pending" | "sending" | "sent" | "simulated" | "throttled" | "failed" | "unknown" | "capped" | "cancelled";
 
 export interface RunRow {
   id: string;
@@ -31,6 +31,7 @@ export interface RunRow {
   final_report: string | null;
   sends_count: number;
   client_hash: string | null;
+  guest_mail_aborted: boolean;
   version: number;
 }
 
