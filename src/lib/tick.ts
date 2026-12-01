@@ -17,7 +17,7 @@ export interface TickSummary {
 
 export type RunTick = ProcessSummary & { delivery?: DeliverSummary; error?: string };
 
-export async function tickRun(sql: Sql, runId: string, now = Date.now(), opts: { forceClose?: boolean } = {}): Promise<RunTick> {
+export async function tickRun(sql: Sql, runId: string, now = Date.now(), opts: { forceClose?: boolean; waitForLeaseMs?: number } = {}): Promise<RunTick> {
   const owner = newOwner();
   let processed: ProcessSummary;
   try {

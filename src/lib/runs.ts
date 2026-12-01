@@ -391,9 +391,22 @@ export interface ProcessSummary {
   closed: boolean;
 }
 
-export async function processRun(sql: Sql, runId: string, now: number, owner: string, opts: { forceClose?: boolean } = {}): Promise<ProcessSummary> {
+export async function processRun(
+  sql: Sql,
+  runId: string,
+  now: number,
+  owner: string,
+  opts: { forceClose?: boolean; waitForLeaseMs?: number } = {},
+): Promise<ProcessSummary> {
   const summary: ProcessSummary = { run_id: runId, replies_applied: 0, queued: {}, closed: false };
-  if (!(await Q.claimLease(sql, runId, owner))) return { ...summary, skipped: "leased" };
+  // Processing a run takes a second or two; 45s bounds how long a crashed worker can block it.
+  let claimed = await Q.claimLease(sql, runId, owner, 45);
+  const deadline = Date.now() + (opts.waitForLeaseMs ?? 0);
+  while (!claimed && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 600));
+    claimed = await Q.claimLease(sql, runId, owner, 45);
+  }
+  if (!claimed) return { ...summary, skipped: "leased" };
   try {
     const run = await Q.getRun(sql, runId);
     if (!run || run.status !== "OPEN" || run.mode !== "live" || !run.state) return { ...summary, skipped: run ? `status ${run.status}` : "missing" };

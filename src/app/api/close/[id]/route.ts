@@ -12,7 +12,7 @@ export const POST = withBoundary(async (req: Request, ctx: { params: Promise<{ i
   const { id } = await ctx.params;
   const sql = await db();
   if (!sql) return json({ ok: false, message: "Database unavailable." }, 200);
-  const tick = await tickRun(sql, id, Date.now(), { forceClose: true });
+  const tick = await tickRun(sql, id, Date.now(), { forceClose: true, waitForLeaseMs: 8000 });
   const { payload, status } = await loadRunPayload(id, baseUrl(req));
   if (!payload) return json({ ok: false, message: `No run with id "${id}".` }, status);
   return json({ ok: true, tick, run: payload });

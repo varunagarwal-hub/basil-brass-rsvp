@@ -28,7 +28,7 @@ export async function POST(req: Request) {
     if (res.duplicate) return ok({ handled: false, reason: "duplicate" });
     if (res.route.run_id && res.route.guest_id) {
       // Apply immediately so the guest gets their acknowledgement or clarification now.
-      await tickRun(sql, res.route.run_id).catch((e) => console.error("[inbound] tick", e));
+      await tickRun(sql, res.route.run_id, Date.now(), { waitForLeaseMs: 5000 }).catch((e) => console.error("[inbound] tick", e));
     }
     return ok({ handled: true, match: res.route.method, outcome: res.outcome });
   } catch (e) {

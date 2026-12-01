@@ -16,7 +16,9 @@
     "cleanup": "node --env-file=.env.local --import tsx scripts/cleanup.ts"
   },
   "dependencies": {
+    "@gsap/react": "^2.1.2",
     "@neondatabase/serverless": "^1.2.2",
+    "gsap": "^3.15.1",
     "nanoid": "^6.0.2",
     "next": "15.5.29",
     "nodemailer": "^10.6.1",

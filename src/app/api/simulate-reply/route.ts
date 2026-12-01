@@ -47,7 +47,8 @@ export const POST = withBoundary(async (req: Request) => {
     },
     "simulated",
   );
-  const tick = await tickRun(sql, runId);
+  // Wait briefly if a concurrent tick holds the run, so the harness shows the reply applied.
+  const tick = await tickRun(sql, runId, Date.now(), { waitForLeaseMs: 8000 });
   const { payload } = await loadRunPayload(runId, baseUrl(req));
   return json({ ok: true, simulated: true, match: res.route.method, tick, run: payload });
 });

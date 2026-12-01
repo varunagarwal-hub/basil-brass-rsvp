@@ -1,26 +1,74 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Basil & Brass — warm light. One accent (basil), brass for VIP marks only. */
+@theme {
+  --color-bone: #faf8f4;
+  --color-surface: #ffffff;
+  --color-line: #e8e3da;
+  --color-line-strong: #d9d2c5;
+  --color-ink: #1a1d1a;
+  --color-muted: #6e7169;
+  --color-faint: #9a9d95;
+  --color-basil: #2f5d3a;
+  --color-basil-tint: #e6efe7;
+  --color-brass: #b08a3e;
+  --color-brass-tint: #f5eedf;
+  --color-terracotta: #9b3b2f;
+  --color-terracotta-tint: #f6e9e6;
+  --color-declined: #8a8f86;
+  --color-noreply: #c4c0b6;
+  --color-harness: #f1eee7;
+
+  --font-serif: var(--nf-serif), "Times New Roman", serif;
+  --font-sans: var(--nf-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--nf-mono), ui-monospace, "SFMono-Regular", monospace;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  font-feature-settings: "ss01", "cv11";
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+::selection {
+  background: var(--color-basil-tint);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The receipt: the product's actual deliverable. */
+.receipt {
+  position: relative;
+  background: #fff;
+  border: 1px solid var(--color-line);
+  box-shadow: 0 1px 0 rgba(26, 29, 26, 0.03);
+}
+.receipt::after {
+  /* torn paper edge */
+  content: "";
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  bottom: -7px;
+  height: 8px;
+  background:
+    linear-gradient(-45deg, transparent 5px, #fff 5px) 0 0 / 10px 8px repeat-x,
+    linear-gradient(45deg, transparent 5px, #fff 5px) 0 0 / 10px 8px repeat-x;
+  filter: drop-shadow(0 1px 0 var(--color-line));
+}
+
+.harness {
+  background-color: var(--color-harness);
+  background-image: repeating-linear-gradient(135deg, transparent 0 9px, rgba(110, 113, 105, 0.06) 9px 10px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
 }
